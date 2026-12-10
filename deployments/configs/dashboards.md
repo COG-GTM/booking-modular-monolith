@@ -7,6 +7,8 @@ Compose provisions six **Booking Platform** dashboards in Grafana at
 shows the service's direct Prometheus scrape, request rates, 5xx rate, p95
 latency and Loki logs. Prometheus jobs are keyed by the Compose service
 deployment; optional hosts show as down until their profile or overlay runs.
+The dashboard's Prometheus panels select `metrics_source="direct"` so OTLP
+remote-write copies do not contribute to the same request rates or latency.
 
 | Host | Default `service.name` / Prometheus job | Compose HTTP target |
 | --- | --- | --- |

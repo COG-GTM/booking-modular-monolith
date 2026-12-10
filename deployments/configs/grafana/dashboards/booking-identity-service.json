@@ -34,7 +34,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=\"booking-identity-service\"}"
+          "expr": "up{job=\"booking-identity-service\",metrics_source=\"direct\"}"
         }
       ]
     },
@@ -60,7 +60,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (http_request_method) (rate(http_server_request_duration_seconds_count{job=\"booking-identity-service\"}[$__rate_interval]))"
+          "expr": "sum by (http_request_method) (rate(http_server_request_duration_seconds_count{job=\"booking-identity-service\",metrics_source=\"direct\"}[$__rate_interval]))"
         }
       ]
     },
@@ -86,7 +86,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"booking-identity-service\",http_response_status_code=~\"5..\"}[$__rate_interval]))"
+          "expr": "sum(rate(http_server_request_duration_seconds_count{job=\"booking-identity-service\",metrics_source=\"direct\",http_response_status_code=~\"5..\"}[$__rate_interval]))"
         }
       ]
     },
@@ -112,7 +112,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"booking-identity-service\"}[$__rate_interval])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=\"booking-identity-service\",metrics_source=\"direct\"}[$__rate_interval])))"
         }
       ]
     },
