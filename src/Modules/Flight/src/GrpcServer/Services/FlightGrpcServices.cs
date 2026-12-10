@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Mapster;
 using MediatR;
@@ -25,7 +26,11 @@ public class FlightGrpcServices : FlightGrpcService.FlightGrpcServiceBase
     public override async Task<GetFlightByIdResult> GetById(GetByIdRequest request, ServerCallContext context)
     {
         var result = await _mediator.Send(new GetFlightById(new Guid(request.Id)), context.CancellationToken);
-        return result.Adapt<GetFlightByIdResult>();
+        var response = result.Adapt<GetFlightByIdResult>();
+        response.FlightDto.DepartureDate = Timestamp.FromDateTime(result.FlightDto.DepartureDate.ToUniversalTime());
+        response.FlightDto.ArriveDate = Timestamp.FromDateTime(result.FlightDto.ArriveDate.ToUniversalTime());
+        response.FlightDto.FlightDate = Timestamp.FromDateTime(result.FlightDto.FlightDate.ToUniversalTime());
+        return response;
     }
 
     public override async Task<GetAvailableSeatsResult> GetAvailableSeats(
