@@ -137,7 +137,9 @@ public class PersistMessageProcessor : IPersistMessageProcessor
             return false;
 
         var data = JsonSerializer.Deserialize(messageEnvelope.Message.ToString() ?? string.Empty,
-            TypeProvider.GetFirstMatchingTypeFromCurrentDomainAssembly(message.DataType) ?? typeof(object));
+            typeof(IIntegrationEvent).Assembly.GetType(message.DataType)
+            ?? TypeProvider.GetFirstMatchingTypeFromCurrentDomainAssembly(message.DataType)
+            ?? typeof(object));
 
         if (data is not IEvent)
             return false;

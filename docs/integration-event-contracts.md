@@ -1,0 +1,27 @@
+# Integration-event contracts
+
+The four Booking modules use [`Booking.Contracts.Messages`](../src/Contracts/Booking.Contracts.Messages) from the [repository-local NuGet feed](../nuget-feed). For a new producer or consumer, use an exact version range so a missing artifact fails restore rather than selecting another version:
+
+```xml
+<PackageReference Include="Booking.Contracts.Messages" Version="[1.0.0]" />
+```
+
+Repository builds restore the checked-in package using [NuGet.Config](../NuGet.Config); no package bootstrap is required. To use it outside this repository, add the local feed directory as a NuGet source for that project.
+
+## Compatibility
+
+- Treat the existing unsuffixed message types, such as `UserCreated`, as V1. Keep their namespaces, names, existing fields, field types and meanings. MassTransit uses the namespace and type name in the message URN and topology; the outbox also persists the full type name.
+- Evolve a published type only by adding optional fields with defaults that make sense when deserializing old messages. Existing consumers must continue to accept messages they already support and ignore unknown fields.
+- For breaking payload or semantic changes, introduce a separate V-suffixed type, such as `UserCreatedV2`. Keep the earlier type and compatible producers/consumers until deployed and rollback versions no longer rely on it and outstanding messages have drained. Coordinate rollout to avoid processing one business event twice.
+
+## Release a package version
+
+1. Review compatibility with the affected producer and consumers. Bump `Version` in the contract project: patch for compatible fixes, minor for additive API changes (including a new event type alongside the original), major for breaking package API changes. The package version and message schema versions are independent.
+2. Pack into a staging directory:
+
+   ```sh
+   dotnet pack src/Contracts/Booking.Contracts.Messages/Booking.Contracts.Messages.csproj -c Release -o artifacts/contracts
+   ```
+
+3. Add the new `.nupkg` to `nuget-feed/` without replacing an existing version. Update the exact references where the version is adopted. Commit the source, version and artifact together; older versions remain available for consumers that still pin them.
+4. Build and run the solution tests. When an event changes, also verify both previous/current producer and consumer combinations that can coexist, including queued events from the older producer.

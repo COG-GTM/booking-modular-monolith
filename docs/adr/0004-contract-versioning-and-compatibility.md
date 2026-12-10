@@ -6,7 +6,7 @@
 
 ## Context
 
-The monolith and independently deployed services will run different versions during a rollout or rollback. The event DTOs in [BuildingBlocks/Contracts/EventBus.Messages](../../src/BuildingBlocks/Contracts/EventBus.Messages) compile in [BuildingBlocks.csproj](../../src/BuildingBlocks/BuildingBlocks.csproj); they are not currently a separately versioned package. Booking generates clients from its [local proto files](../../src/Modules/Booking/src/GrpcClient/Protos); Flight and Passenger generate services from their [Flight](../../src/Modules/Flight/src/GrpcServer/Protos) and [Passenger](../../src/Modules/Passenger/src/GrpcServer/Protos) copies. The client copies currently declare `bookingFlight` and `bookingPassenger` while the servers declare `flight` and `passenger`; matching fields alone does not establish matching RPC paths.
+The monolith and independently deployed services will run different versions during a rollout or rollback. At the time of this decision integration-event DTOs compiled into BuildingBlocks. [ADR 0026](0026-versioned-integration-event-package.md) defines their extraction. Booking generates clients from its [local proto files](../../src/Modules/Booking/src/GrpcClient/Protos); Flight and Passenger generate services from their [Flight](../../src/Modules/Flight/src/GrpcServer/Protos) and [Passenger](../../src/Modules/Passenger/src/GrpcServer/Protos) copies. The client copies currently declare `bookingFlight` and `bookingPassenger` while the servers declare `flight` and `passenger`; matching fields alone does not establish matching RPC paths.
 
 ## Decision
 
