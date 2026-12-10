@@ -41,9 +41,9 @@ public class FlightHostConfigurationTests
     {
         var hostConfig = LoadAppSettings("src/Modules/Flight/Host/appsettings.json");
 
-        hostConfig["Kestrel:Endpoints:Http:Url"].Should().Be("http://localhost:5200");
+        hostConfig["Kestrel:Endpoints:Http:Url"].Should().Be("http://localhost:5202");
         hostConfig["Kestrel:Endpoints:Http:Protocols"].Should().Be("Http1");
-        hostConfig["Kestrel:Endpoints:Grpc:Url"].Should().Be("http://localhost:5201");
+        hostConfig["Kestrel:Endpoints:Grpc:Url"].Should().Be("http://localhost:5203");
         hostConfig["Kestrel:Endpoints:Grpc:Protocols"].Should().Be("Http2");
 
         hostConfig.GetValue<bool>("Modules:Flight:BackgroundProcessingEnabled").Should().BeTrue();

@@ -19,8 +19,8 @@ RUN dotnet publish src/Modules/Flight/Host/Flight.Host.csproj -c Release --no-re
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=builder /app/publish .
-ENV Kestrel__Endpoints__Http__Url=http://0.0.0.0:5200 \
-    Kestrel__Endpoints__Grpc__Url=http://0.0.0.0:5201
-EXPOSE 5200 5201
+ENV Kestrel__Endpoints__Http__Url=http://0.0.0.0:5202 \
+    Kestrel__Endpoints__Grpc__Url=http://0.0.0.0:5203
+EXPOSE 5202 5203
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Flight.Host.dll"]
