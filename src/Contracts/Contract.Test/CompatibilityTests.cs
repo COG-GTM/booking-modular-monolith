@@ -33,7 +33,7 @@ public class CompatibilityTests
     [Fact]
     public void OutboxPropertyRenamesThatOnlyChangeCaseAreDetected()
     {
-        var deployed = $"property {typeof(CaseChangedUserCreated).FullName}.PassportNumber System.String";
+        var deployed = $"property {typeof(CaseChangedUserCreated).FullName}.PassportNumber System.String NotNull";
         Assert.Equal(
             new[] { deployed },
             MissingEntries(
@@ -41,6 +41,19 @@ public class CompatibilityTests
                 DescribeMessageProperties(typeof(CaseChangedUserCreated)).Select(property => property.Entry)
             )
         );
+    }
+
+    [Theory]
+    [InlineData(nameof(NullableUserCreated.Name))]
+    [InlineData(nameof(NullableUserCreated.PassportNumber))]
+    public void OutboxPropertiesThatBecomeNullableAreDetected(string member)
+    {
+        var type = typeof(NullableUserCreated);
+        var deployed = $"property {type.FullName}.{member} System.String NotNull";
+        var current = DescribeMessageProperties(type).Select(property => property.Entry).ToArray();
+
+        Assert.Contains($"property {type.FullName}.{member} System.String Nullable", current);
+        Assert.Equal(new[] { deployed }, MissingEntries([deployed], current));
     }
 
     [Theory]
@@ -83,8 +96,8 @@ public class CompatibilityTests
 
     [Theory]
     [InlineData(
-        "property contracts.UserCreated.passportNumber System.String",
-        "property contracts.UserCreated.passportNumber System.Int32"
+        "property contracts.UserCreated.PassportNumber System.String NotNull",
+        "property contracts.UserCreated.PassportNumber System.Int32 NotNull"
     )]
     [InlineData("field flight.Request.id 1 String Optional - -", "field flight.Request.id 2 String Optional - -")]
     [InlineData("field flight.Request.id 1 String Optional - -", "field flight.Request.id 1 Int32 Optional - -")]
@@ -128,8 +141,10 @@ public class CompatibilityTests
             .Where(entry => !baseline.Contains(entry));
     }
 
-    private static IEnumerable<MessageProperty> DescribeMessageProperties(Type type) =>
-        OutboxJson
+    private static IEnumerable<MessageProperty> DescribeMessageProperties(Type type)
+    {
+        var nullability = new NullabilityInfoContext();
+        return OutboxJson
             .GetTypeInfo(type)
             .Properties.Where(property =>
                 property.Get is not null && (property.Set is not null || property.AssociatedParameter is not null)
@@ -138,16 +153,31 @@ public class CompatibilityTests
                 type.FullName!,
                 property.Name,
                 property.PropertyType,
+                property.AttributeProvider switch
+                {
+                    PropertyInfo member => nullability.Create(member).ReadState,
+                    FieldInfo member => nullability.Create(member).ReadState,
+                    _ => NullabilityState.Unknown,
+                },
                 property.IsRequired || property.AssociatedParameter is { HasDefaultValue: false, IsNullable: false }
             ));
+    }
 
-    private sealed record MessageProperty(string EventName, string Name, Type Type, bool IsRequired)
+    private sealed record MessageProperty(
+        string EventName,
+        string Name,
+        Type Type,
+        NullabilityState Nullability,
+        bool IsRequired
+    )
     {
-        public string Entry => $"property {EventName}.{Name} {Type.FullName}";
+        public string Entry => $"property {EventName}.{Name} {Type.FullName} {Nullability}";
         public string RequiredEntry => $"required {EventName}.{Name} {Type.FullName}";
     }
 
     private sealed record CaseChangedUserCreated(string passportNumber);
+
+    private sealed record NullableUserCreated(string? Name = null, string? PassportNumber = null);
 
     private sealed record WithJsonRequired(string Name, [property: JsonRequired] string? PassportNumber = null);
 

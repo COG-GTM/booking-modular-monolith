@@ -1,37 +1,37 @@
 event BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated
-property BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.AirportCreated
-property BuildingBlocks.Contracts.EventBus.Messages.AirportCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.AirportCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.AirportCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.BookingCreated
-property BuildingBlocks.Contracts.EventBus.Messages.BookingCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.BookingCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.BookingCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightCreated
-property BuildingBlocks.Contracts.EventBus.Messages.FlightCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.FlightCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted
-property BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated
-property BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated
-property BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted
-property BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.SeatCreated
-property BuildingBlocks.Contracts.EventBus.Messages.SeatCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.SeatCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.SeatCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.SeatReserved
-property BuildingBlocks.Contracts.EventBus.Messages.SeatReserved.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.SeatReserved.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.SeatReserved.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.UserCreated
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Id System.Guid NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Id System.Guid
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Name System.String
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.PassportNumber System.String
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Name System.String NotNull
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.PassportNumber System.String NotNull
 required BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Name System.String
 required BuildingBlocks.Contracts.EventBus.Messages.UserCreated.PassportNumber System.String
