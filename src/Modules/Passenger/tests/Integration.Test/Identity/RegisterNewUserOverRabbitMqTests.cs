@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Contracts.EventBus.Messages;
 using BuildingBlocks.MassTransit;
@@ -108,11 +109,18 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
         (
             await Fixture.WaitUntilConditionMet(async () =>
             {
-                errorMessages = await managementClient.GetMessagesFromQueueAsync(
-                    VirtualHost,
-                    $"{EndpointName}_error",
-                    new GetMessagesFromQueueInfo(10, AckMode.AckRequeueTrue)
-                );
+                try
+                {
+                    errorMessages = await managementClient.GetMessagesFromQueueAsync(
+                        VirtualHost,
+                        $"{EndpointName}_error",
+                        new GetMessagesFromQueueInfo(10, AckMode.AckRequeueTrue)
+                    );
+                }
+                catch (UnexpectedHttpStatusCodeException e) when (e.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return false;
+                }
 
                 return errorMessages.Any(x => HasMessageId(x, messageId));
             })
