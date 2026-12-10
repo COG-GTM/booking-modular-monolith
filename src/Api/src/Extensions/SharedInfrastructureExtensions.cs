@@ -8,6 +8,7 @@ using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Figgle.Fonts;
 using Flight;
+using Grpc.AspNetCore.HealthChecks;
 using Identity;
 using Microsoft.AspNetCore.Mvc;
 using Passenger;
@@ -49,6 +50,10 @@ public static class SharedInfrastructureExtensions
         {
             options.Interceptors.Add<GrpcExceptionInterceptor>();
         });
+        builder.Services.AddGrpcHealthChecks();
+        builder.Services.PostConfigure<GrpcHealthChecksOptions>(options =>
+            options.Services.Map(string.Empty, check => !check.Tags.Contains("booking-ready"))
+        );
 
         builder.Services.AddEasyCaching(options =>
         {

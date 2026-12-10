@@ -2,20 +2,11 @@
 
   <ItemGroup>
     <PackageReference Include="Booking.Contracts.Messages" Version="[1.0.0]" />
-    <PackageReference Include="Grpc.Tools" Version="2.78.0">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Protobuf Include="GrpcClient\Protos\flight.proto" GrpcServices="Both" />
-    <Protobuf Include="GrpcClient\Protos\passenger.proto" GrpcServices="Both" />
-    <Folder Include="GrpcClient\Protos" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\..\Contracts\Grpc\Booking.Grpc.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

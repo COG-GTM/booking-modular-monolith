@@ -9,6 +9,7 @@ using Flight.Data.Seed;
 using Flight.GrpcServer.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Flight.Extensions.Infrastructure;
@@ -25,6 +26,20 @@ public static class InfrastructureExtensions
         builder.Services.AddModuleEventDispatcher<FlightRoot, FlightEventMapper>();
         builder.Services.AddDataSeeder<FlightDbContext, FlightDataSeeder>();
         builder.AddMongoDbContext<FlightReadDbContext>(nameof(Flight));
+
+        var grpcService = FlightReflection.Descriptor.Services[0].FullName;
+        builder
+            .Services.AddHealthChecks()
+            .AddModuleMongoReadiness(nameof(Flight), "flight-grpc-mongo", grpcService)
+            .AddNpgSql(
+                sp => sp.GetRequiredService<FlightDbContext>().Database.GetDbConnection().ConnectionString,
+                name: "flight-grpc-postgres",
+                tags: [grpcService, "ready"],
+                timeout: TimeSpan.FromSeconds(2)
+            );
+        builder.Services.AddGrpcHealthChecks(options =>
+            options.Services.Map(grpcService, check => check.Tags.Contains(grpcService))
+        );
 
         builder.Services.AddCustomMediatR();
 

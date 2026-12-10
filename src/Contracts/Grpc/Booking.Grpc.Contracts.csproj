@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.33.5" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.76.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.78.0" PrivateAssets="all" />
+    <Protobuf Include="Protos/v1/*.proto" GrpcServices="Both" />
+    <None Update="Protos/v1/*.proto" Pack="true" PackagePath="protos/v1/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -24,6 +24,14 @@ public static class InfrastructureExtensions
         builder.Services.AddModuleEventDispatcher<PassengerRoot, PassengerEventMapper>();
         builder.AddMongoDbContext<PassengerReadDbContext>(nameof(Passenger));
 
+        var grpcService = PassengerReflection.Descriptor.Services[0].FullName;
+        builder
+            .Services.AddHealthChecks()
+            .AddModuleMongoReadiness(nameof(Passenger), "passenger-grpc-mongo", grpcService);
+        builder.Services.AddGrpcHealthChecks(options =>
+            options.Services.Map(grpcService, check => check.Tags.Contains(grpcService))
+        );
+
         builder.Services.AddCustomMediatR();
 
         return builder;

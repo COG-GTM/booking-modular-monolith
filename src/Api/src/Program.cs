@@ -24,6 +24,7 @@ app.UseFlightModules();
 app.UseIdentityModules();
 app.UsePassengerModules();
 app.UseBookingModules();
+app.MapGrpcHealthChecksService();
 
 app.UserSharedInfrastructure();
 app.MapMinimalEndpoints();
