@@ -19,6 +19,8 @@ namespace BuildingBlocks.Jwt
             {
                 options.Authority = jwtOptions.Authority;
                 options.Audience = jwtOptions.Audience;
+                // Lets a host fetch discovery/JWKS from an internal address while validating the public issuer.
+                options.MetadataAddress = jwtOptions.MetadataAddress;
                 options.RequireHttpsMetadata = false;
 
                 options.TokenValidationParameters = new TokenValidationParameters

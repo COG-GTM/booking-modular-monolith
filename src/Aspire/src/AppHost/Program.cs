@@ -321,4 +321,18 @@ var api = builder.AddProject<Api>("api")
     .WithHttpEndpoint(port: 3001, name: "api-http")
     .WithHttpsEndpoint(port: 3000, name: "api-https");
 
+// Single public ingress (strangler-fig). Routes start on the monolith; repoint a path prefix to an
+// extracted service by overriding ReverseProxy__Routes__<route>__ClusterId / ReverseProxy__Clusters__* config.
+var apiHttp = api.GetEndpoint("api-http");
+
+builder.AddProject<Gateway>("gateway")
+    .WithReference(api)
+    .WaitFor(api)
+    .WithEnvironment("ReverseProxy__Clusters__monolith__Destinations__primary__Address", apiHttp)
+    .WithEnvironment(
+        "Jwt__MetadataAddress",
+        ReferenceExpression.Create($"{apiHttp}/.well-known/openid-configuration")
+    )
+    .WithHttpEndpoint(port: 5100, name: "gateway-http");
+
 builder.Build().Run();
