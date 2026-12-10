@@ -7,7 +7,6 @@ using BuildingBlocks.PersistMessageProcessor;
 using Identity.Host;
 using Identity.Identity.Features.RegisteringNewUser.V1;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -63,31 +62,21 @@ public class IdentityHostTests
         var keyDirectory = Directory.CreateTempSubdirectory("identity-host-test-");
         try
         {
-            await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment(Environments.Production);
-                builder.ConfigureAppConfiguration(
-                    (_, configuration) =>
-                        configuration.AddInMemoryCollection(
-                            new Dictionary<string, string?>
-                            {
-                                ["PostgresOptions:ConnectionStrings:Identity"] = postgres.GetConnectionString(),
-                                ["ConnectionStrings:rabbitmq"] = rabbit.GetConnectionString(),
-                                ["AuthOptions:IssuerUri"] = Issuer,
-                                ["AuthOptions:SigningKeyPath"] = Path.Combine(keyDirectory.FullName, "tempkey.jwk"),
-                                ["AuthOptions:DataProtectionKeysPath"] = Path.Combine(
-                                    keyDirectory.FullName,
-                                    "DataProtection-Keys"
-                                ),
-                                ["AuthOptions:SeedDemoUsers"] = "true",
-                                ["Modules:Identity:BackgroundProcessingEnabled"] =
-                                    backgroundProcessingEnabled.ToString(),
-                                ["Jwt:Authority"] = Issuer,
-                                ["ObservabilityOptions:UseOTLPExporter"] = "false",
-                            }
-                        )
-                );
-            });
+            await using var factory = new IdentityHostFactory(
+                new Dictionary<string, string?>
+                {
+                    [HostDefaults.EnvironmentKey] = Environments.Production,
+                    ["PostgresOptions:ConnectionStrings:Identity"] = postgres.GetConnectionString(),
+                    ["ConnectionStrings:rabbitmq"] = rabbit.GetConnectionString(),
+                    ["AuthOptions:IssuerUri"] = Issuer,
+                    ["AuthOptions:SigningKeyPath"] = Path.Combine(keyDirectory.FullName, "tempkey.jwk"),
+                    ["AuthOptions:DataProtectionKeysPath"] = Path.Combine(keyDirectory.FullName, "DataProtection-Keys"),
+                    ["AuthOptions:SeedDemoUsers"] = "true",
+                    ["Modules:Identity:BackgroundProcessingEnabled"] = backgroundProcessingEnabled.ToString(),
+                    ["Jwt:Authority"] = Issuer,
+                    ["ObservabilityOptions:UseOTLPExporter"] = "false",
+                }
+            );
             using var client = factory.CreateClient(
                 new WebApplicationFactoryClientOptions { BaseAddress = new Uri(Issuer) }
             );
@@ -159,6 +148,15 @@ public class IdentityHostTests
         finally
         {
             keyDirectory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class IdentityHostFactory(Dictionary<string, string?> settings) : WebApplicationFactory<Program>
+    {
+        protected override IHost CreateHost(IHostBuilder builder)
+        {
+            builder.ConfigureHostConfiguration(configuration => configuration.AddInMemoryCollection(settings));
+            return base.CreateHost(builder);
         }
     }
 
