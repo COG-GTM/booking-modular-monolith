@@ -28,16 +28,16 @@ public static class Extensions
         builder.Services.AddDbContext<TContext>(
             (sp, options) =>
             {
-                var aspireConnectionString = builder.Configuration.GetConnectionString(connectionName.Kebaberize());
-
-                var connectionString =
-                    aspireConnectionString
-                    ?? builder.Configuration.GetSection($"PostgresOptions:ConnectionString:{connectionName}").Value;
+                var connectionString = ResolvePostgresConnectionString(builder.Configuration, connectionName);
 
                 if (string.IsNullOrEmpty(connectionString))
                 {
                     throw new ArgumentException($"Connection string '{connectionName}' not found.");
                 }
+
+                var schema = string.IsNullOrWhiteSpace(connectionName)
+                    ? null
+                    : builder.Configuration[$"PostgresOptions:Schemas:{connectionName}"];
 
                 options
                     .UseNpgsql(
@@ -45,6 +45,11 @@ public static class Extensions
                         dbOptions =>
                         {
                             dbOptions.MigrationsAssembly(typeof(TContext).Assembly.GetName().Name);
+
+                            if (!string.IsNullOrWhiteSpace(schema))
+                            {
+                                dbOptions.MigrationsHistoryTable("__EFMigrationsHistory", schema);
+                            }
                         }
                     )
                     .UseSnakeCaseNamingConvention();
@@ -59,12 +64,51 @@ public static class Extensions
         return builder.Services;
     }
 
+    public static IServiceCollection AddDataSeeder<TContext, TSeeder>(this IServiceCollection services)
+        where TContext : DbContext, IDbContext
+        where TSeeder : class, IDataSeeder<TContext>
+    {
+        services.AddScoped<TSeeder>();
+        services.AddScoped<IDataSeeder<TContext>>(sp => sp.GetRequiredService<TSeeder>());
+        services.AddScoped<IDataSeeder>(sp => sp.GetRequiredService<TSeeder>());
+
+        return services;
+    }
+
+    public static string? ResolvePostgresConnectionString(IConfiguration configuration, string? connectionName)
+    {
+        if (!string.IsNullOrWhiteSpace(connectionName))
+        {
+            var aspireConnectionString = configuration.GetConnectionString(connectionName.Kebaberize());
+            if (!string.IsNullOrWhiteSpace(aspireConnectionString))
+            {
+                return aspireConnectionString;
+            }
+
+            var perServicePlural = configuration[$"PostgresOptions:ConnectionStrings:{connectionName}"];
+            if (!string.IsNullOrWhiteSpace(perServicePlural))
+            {
+                return perServicePlural;
+            }
+
+            var perServiceLegacy = configuration[$"PostgresOptions:ConnectionString:{connectionName}"];
+            if (!string.IsNullOrWhiteSpace(perServiceLegacy))
+            {
+                return perServiceLegacy;
+            }
+
+            return null;
+        }
+
+        return configuration.GetConnectionString("postgres") ?? configuration["PostgresOptions:ConnectionString"];
+    }
+
     public static IApplicationBuilder UseMigration<TContext>(this IApplicationBuilder app)
         where TContext : DbContext, IDbContext
     {
         MigrateAsync<TContext>(app.ApplicationServices).GetAwaiter().GetResult();
 
-        SeedAsync(app.ApplicationServices).GetAwaiter().GetResult();
+        SeedAsync<TContext>(app.ApplicationServices).GetAwaiter().GetResult();
 
         return app;
     }
@@ -141,12 +185,13 @@ public static class Extensions
         }
     }
 
-    private static async Task SeedAsync(IServiceProvider serviceProvider)
+    private static async Task SeedAsync<TContext>(IServiceProvider serviceProvider)
+        where TContext : DbContext, IDbContext
     {
         await using var scope = serviceProvider.CreateAsyncScope();
 
         var seedersManager = scope.ServiceProvider.GetRequiredService<ISeedManager>();
 
-        await seedersManager.ExecuteSeedAsync();
+        await seedersManager.ExecuteSeedAsync<TContext>();
     }
 }
