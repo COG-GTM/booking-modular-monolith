@@ -127,6 +127,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BuildingBlocks.Validation",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Booking.Host", "src\Modules\Booking\Host\Booking.Host.csproj", "{4ADB745C-EE77-4C41-B2DD-8B6464C1388E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Flight.Host", "src\Modules\Flight\Host\Flight.Host.csproj", "{C9EA2624-EEB6-49EA-9962-6273C2017D33}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Passenger.Host", "src\Modules\Passenger\Host\Passenger.Host.csproj", "{DA08FB8A-759C-4E88-84A2-330D34F38151}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Passenger.Host.Test", "src\Modules\Passenger\tests\Passenger.Host.Test\Passenger.Host.Test.csproj", "{CD2DE59A-9FD0-42FE-9CE7-BF968D03A951}"
@@ -141,6 +143,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|x64.Build.0 = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Debug|x86.Build.0 = Debug|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|x64.ActiveCfg = Release|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|x64.Build.0 = Release|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|x86.ActiveCfg = Release|Any CPU
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33}.Release|x86.Build.0 = Release|Any CPU
 		{DA08FB8A-759C-4E88-84A2-330D34F38151}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{DA08FB8A-759C-4E88-84A2-330D34F38151}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DA08FB8A-759C-4E88-84A2-330D34F38151}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -638,6 +652,7 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{C9EA2624-EEB6-49EA-9962-6273C2017D33} = {9B7555D1-55D6-40E6-A307-189BD46D2F56}
 		{DA08FB8A-759C-4E88-84A2-330D34F38151} = {634DD505-7F47-42EC-AC2E-76C003F58D4A}
 		{CD2DE59A-9FD0-42FE-9CE7-BF968D03A951} = {84F38947-4029-4135-B74F-5F357DCDCF16}
 		{0236D2E7-0FF1-4858-A02B-2E15FF8B6FD5} = {07818213-BFC0-8DE9-A8D9-7988B452CEFF}

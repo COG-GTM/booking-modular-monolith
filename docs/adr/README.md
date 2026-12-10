@@ -14,6 +14,7 @@ These records define the target architecture and implementation decisions for th
 | [0017](0017-standalone-booking-host.md) | Standalone Booking host and isolated stores | Proposed |
 | [0020](0020-focused-building-blocks-packages.md) | Focused BuildingBlocks packages | Proposed |
 | [0021](0021-rabbitmq-transport-for-integration-events.md) | RabbitMQ transport, per-module endpoints and inbox (AB-501) | Proposed |
+| [0022](0022-standalone-flight-host.md) | Standalone Flight host | Proposed |
 | [0026](0026-versioned-integration-event-package.md) | Versioned integration-event NuGet package | Proposed |
 
 ARB ticket: **TO BE CREATED**. The final epic PR to main waits for ARB sign-off; foundation work may proceed on the integration branch.
