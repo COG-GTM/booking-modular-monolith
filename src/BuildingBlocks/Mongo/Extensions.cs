@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
 
 namespace BuildingBlocks.Mongo
 {
@@ -10,6 +11,30 @@ namespace BuildingBlocks.Mongo
 
     public static class Extensions
     {
+        public static IHealthChecksBuilder AddModuleMongoReadiness(
+            this IHealthChecksBuilder checks,
+            string moduleName,
+            string name,
+            string service
+        )
+        {
+            checks.Services.AddKeyedSingleton<IMongoDatabase>(
+                name,
+                (sp, _) =>
+                {
+                    var options = ResolveMongoOptions(sp.GetRequiredService<IConfiguration>(), moduleName);
+                    return new MongoClient(options.ConnectionString).GetDatabase(options.DatabaseName);
+                }
+            );
+
+            return checks.AddMongoDb(
+                sp => sp.GetRequiredKeyedService<IMongoDatabase>(name),
+                name: name,
+                tags: [service],
+                timeout: TimeSpan.FromSeconds(2)
+            );
+        }
+
         public static IServiceCollection AddMongoDbContext<TContext>(
             this WebApplicationBuilder builder,
             string? moduleName = null,

@@ -30,12 +30,7 @@ public static class InfrastructureExtensions
         var grpcService = FlightReflection.Descriptor.Services[0].FullName;
         builder
             .Services.AddHealthChecks()
-            .AddMongoDb(
-                sp => sp.GetRequiredService<FlightReadDbContext>().Database,
-                name: "flight-grpc-mongo",
-                tags: [grpcService],
-                timeout: TimeSpan.FromSeconds(2)
-            )
+            .AddModuleMongoReadiness(nameof(Flight), "flight-grpc-mongo", grpcService)
             .AddNpgSql(
                 sp => sp.GetRequiredService<FlightDbContext>().Database.GetDbConnection().ConnectionString,
                 name: "flight-grpc-postgres",

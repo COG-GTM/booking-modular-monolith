@@ -27,12 +27,7 @@ public static class InfrastructureExtensions
         var grpcService = PassengerReflection.Descriptor.Services[0].FullName;
         builder
             .Services.AddHealthChecks()
-            .AddMongoDb(
-                sp => sp.GetRequiredService<PassengerReadDbContext>().Database,
-                name: "passenger-grpc-mongo",
-                tags: [grpcService],
-                timeout: TimeSpan.FromSeconds(2)
-            );
+            .AddModuleMongoReadiness(nameof(Passenger), "passenger-grpc-mongo", grpcService);
         builder.Services.AddGrpcHealthChecks(options =>
             options.Services.Map(grpcService, check => check.Tags.Contains(grpcService))
         );
