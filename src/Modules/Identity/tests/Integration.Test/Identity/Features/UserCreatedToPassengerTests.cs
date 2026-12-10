@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Api;
+using BuildingBlocks.MassTransit;
+using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.TestBase;
 using FluentAssertions;
 using Identity.Data;
@@ -46,6 +48,35 @@ public class UserCreatedToPassengerTests : IdentityIntegrationTestBase
                     .Passengers.AsNoTracking()
                     .AnyAsync(x => x.PassportNumber.Value == command.PassportNumber);
             })
+        )
+            .Should()
+            .BeTrue();
+
+        // The outbox row id is the broker MessageId, so Passenger's inbox row is keyed by it.
+        using var scope = Fixture.ServiceProvider.CreateScope();
+        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
+
+        var outboxIds = await persistMessageDbContext
+            .PersistMessage.AsNoTracking()
+            .Where(x =>
+                x.DeliveryType == MessageDeliveryType.Outbox
+                && x.DataType.EndsWith("UserCreated")
+                && x.Data.Contains(command.PassportNumber)
+            )
+            .Select(x => x.Id)
+            .ToListAsync();
+
+        outboxIds.Should().ContainSingle();
+
+        var inboxId = InboxMessageId.Create(
+            outboxIds[0],
+            new Uri("rabbitmq://localhost/passenger-register-new-user-handler")
+        );
+
+        (
+            await persistMessageDbContext.PersistMessage.AnyAsync(x =>
+                x.Id == inboxId && x.DeliveryType == MessageDeliveryType.Inbox
+            )
         )
             .Should()
             .BeTrue();
