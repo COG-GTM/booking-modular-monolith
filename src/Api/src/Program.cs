@@ -29,7 +29,7 @@ app.UseAuthorization();
 app.UseFlightModules();
 app.UseIdentityModules();
 app.UsePassengerModules();
-app.UseBookingModules();
+app.UseBookingModules(includeHostReadiness: true);
 app.MapGrpcHealthChecksService();
 
 app.UserSharedInfrastructure();

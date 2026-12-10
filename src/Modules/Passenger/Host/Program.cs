@@ -4,7 +4,6 @@ using BuildingBlocks.MassTransit;
 using BuildingBlocks.OpenApi;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Passenger;
 using Passenger.Extensions.Infrastructure;
@@ -51,13 +50,6 @@ if (app.Environment.IsDevelopment())
 {
     app.UseAspnetOpenApi();
 }
-else
-{
-    app.MapHealthChecks("/health");
-    app.MapHealthChecks("/alive", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-}
-
-app.MapHealthChecks("/health/ready");
 app.UsePassengerModules();
 app.MapGrpcHealthChecksService();
 app.MapMinimalEndpoints();

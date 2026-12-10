@@ -68,8 +68,9 @@ datasources:
     jsonData:
       derivedFields:
         - datasourceUid: tempo-uid
-          matcherRegex: "^.*?traceI[d|D]=(\\w+).*$"
-          name: traceId
+          matcherRegex: trace_id
+          matcherType: label
+          name: Trace
           url: '$${__value.raw}'
           
   - name: Kibana 

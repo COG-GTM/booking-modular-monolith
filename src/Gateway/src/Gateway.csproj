@@ -5,7 +5,7 @@
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <ProjectReference Include="..\..\BuildingBlocks\Jwt\BuildingBlocks.Jwt.csproj" />
-    <ProjectReference Include="..\..\BuildingBlocks\OpenTelemetryCollector\BuildingBlocks.OpenTelemetryCollector.csproj" />
+    <ProjectReference Include="..\..\Aspire\src\ServiceDefaults\ServiceDefaults.csproj" />
     <ProjectReference Include="..\..\BuildingBlocks\Web\BuildingBlocks.Web.csproj" />
   </ItemGroup>
 </Project>

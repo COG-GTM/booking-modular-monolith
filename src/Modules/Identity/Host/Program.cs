@@ -5,7 +5,6 @@ using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Identity;
 using Identity.Extensions.Infrastructure;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,12 +31,6 @@ app.UseIdentityModules();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseServiceDefaults();
-
-if (!app.Environment.IsDevelopment())
-{
-    app.MapHealthChecks("/health");
-    app.MapHealthChecks("/alive", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-}
 
 app.MapMinimalEndpoints();
 

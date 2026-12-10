@@ -16,8 +16,8 @@ public class ObservabilityOptions
     public bool UseZipkinExporter { get; set; }
     public ZipkinOptions ZipkinOptions { get; set; } = default!;
     public JaegerOptions JaegerOptions { get; set; } = default!;
-    public OTLPOptions OTLPOptions { get; set; } = default!;
-    public AspireDashboardOTLPOptions AspireDashboardOTLPOptions { get; set; } = default!;
+    public OTLPOptions OTLPOptions { get; set; } = new();
+    public AspireDashboardOTLPOptions AspireDashboardOTLPOptions { get; set; } = new();
 }
 
 // https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.Zipkin/README.md

@@ -8,6 +8,7 @@ using Grafana.OpenTelemetry;
 using MassTransit.Logging;
 using MassTransit.Monitoring;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -31,6 +32,7 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    private const string MetricsEndpointPath = "/metrics";
 
     public static WebApplicationBuilder AddCustomObservability(this WebApplicationBuilder builder)
     {
@@ -40,6 +42,11 @@ public static class Extensions
 
         builder.Services.AddValidateOptions<ObservabilityOptions>();
         var observabilityOptions = builder.Services.GetOptions<ObservabilityOptions>(nameof(ObservabilityOptions));
+        var serviceName =
+            builder.Configuration["OTEL_SERVICE_NAME"]
+            ?? observabilityOptions.ServiceName
+            ?? builder.Environment.ApplicationName;
+        var serviceVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "unknown";
 
         // InstrumentationName property option is mandatory and can't be empty
         ArgumentException.ThrowIfNullOrEmpty(observabilityOptions.InstrumentationName);
@@ -52,19 +59,22 @@ public static class Extensions
 
         void ConfigureResourceBuilder(ResourceBuilder resourceBuilder)
         {
-            resourceBuilder.AddAttributes([new("service.environment", builder.Environment.EnvironmentName)]);
+            resourceBuilder.AddAttributes(
+                [
+                    new("service.environment", builder.Environment.EnvironmentName),
+                    new("deployment.environment.name", builder.Environment.EnvironmentName),
+                ]
+            );
 
             resourceBuilder.AddService(
-                serviceName: observabilityOptions.ServiceName ?? builder.Environment.ApplicationName,
-                serviceVersion: Assembly.GetCallingAssembly().GetName().Version?.ToString() ?? "unknown",
+                serviceName: serviceName,
+                serviceVersion: serviceVersion,
                 serviceInstanceId: Environment.MachineName
             );
         }
 
         if (observabilityOptions.LoggingEnabled)
         {
-            // logging
-            // opentelemtry logging works with .net default logging providers and doesn't work for `serilog`, in serilog we should enable `WriteToProviders=true`
             builder.Logging.AddOpenTelemetry(options =>
             {
                 var resourceBuilder = ResourceBuilder.CreateDefault();
@@ -75,19 +85,6 @@ public static class Extensions
                 options.IncludeScopes = true;
                 // this allows the state value passed to the logger.Log method to be parsed, in case it isn't a collection of KeyValuePair<string, object?>, which is the case when we use things like logger.LogInformation.
                 options.ParseStateValues = true;
-                // which means the message wouldn't have the placeholders replaced
-                options.IncludeFormattedMessage = true;
-
-                // add some metadata to exported logs
-                options.SetResourceBuilder(
-                    ResourceBuilder
-                        .CreateDefault()
-                        .AddService(
-                            observabilityOptions.ServiceName ?? builder.Environment.ApplicationName,
-                            serviceVersion: Assembly.GetCallingAssembly().GetName().Version?.ToString() ?? "unknown",
-                            serviceInstanceId: Environment.MachineName
-                        )
-                );
 
                 options.AddLoggingExporters(observabilityOptions);
             });
@@ -141,7 +138,7 @@ public static class Extensions
                 if (builder.Environment.IsDevelopment())
                 {
                     // We want to view all traces in development
-                    tracing.SetSampler(new AlwaysOnSampler());
+                    tracing.SetSampler(new ParentBasedSampler(new AlwaysOnSampler()));
                 }
 
                 tracing
@@ -149,13 +146,7 @@ public static class Extensions
                     .AddAspNetCoreInstrumentation(options =>
                     {
                         options.RecordException = true;
-                        // Don't trace requests to the health endpoint to avoid filling the dashboard with noise
-                        options.Filter = httpContext =>
-                                             !(httpContext.Request.Path.StartsWithSegments(
-                                                   HealthEndpointPath, StringComparison.OrdinalIgnoreCase) ||
-                                               httpContext.Request.Path.StartsWithSegments(
-                                                   AlivenessEndpointPath, StringComparison.OrdinalIgnoreCase
-                                               ));
+                        options.Filter = httpContext => !IsProbe(httpContext.Request.Path);
                     })
                     .AddGrpcClientInstrumentation()
                     .AddHttpClientInstrumentation(instrumentationOptions =>
@@ -163,7 +154,7 @@ public static class Extensions
                         instrumentationOptions.RecordException = true;
                     })
                     .AddEntityFrameworkCoreInstrumentation()
-                    .AddSource(DiagnosticHeaders.DefaultListenerName)
+                    .AddSource(DiagnosticHeaders.DefaultListenerName, "Booking.Outbox")
                     .AddNpgsql()
                     // `AddSource` for adding custom activity sources
                     .AddSource(observabilityOptions.InstrumentationName)
@@ -178,7 +169,6 @@ public static class Extensions
         return builder;
     }
 
-
     public static WebApplication UseCustomObservability(this WebApplication app)
     {
         var options = app.Services.GetRequiredService<IOptions<ObservabilityOptions>>().Value;
@@ -187,7 +177,7 @@ public static class Extensions
             async (context, next) =>
             {
                 var metricsFeature = context.Features.Get<IHttpMetricsTagsFeature>();
-                if (metricsFeature != null && context.Request.Path is { Value: "/metrics" or "/health" })
+                if (metricsFeature != null && IsProbe(context.Request.Path))
                 {
                     metricsFeature.MetricsDisabled = true;
                 }
@@ -196,7 +186,7 @@ public static class Extensions
             }
         );
 
-        if (options.UsePrometheusExporter)
+        if (options.MetricsEnabled && options.UsePrometheusExporter)
         {
             // export application metrics in `/metrics` endpoint and should scrape in the Prometheus config file and `scrape_configs`
             // https://github.com/open-telemetry/opentelemetry-dotnet/tree/e330e57b04fa3e51fe5d63b52bfff891fb5b7961/src/OpenTelemetry.Exporter.Prometheus.AspNetCore
@@ -205,6 +195,12 @@ public static class Extensions
 
         return app;
     }
+
+    private static bool IsProbe(PathString path) =>
+        path.StartsWithSegments(HealthEndpointPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(AlivenessEndpointPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(MetricsEndpointPath, StringComparison.OrdinalIgnoreCase)
+        || path.Equals(new PathString("/gateway/health"), StringComparison.OrdinalIgnoreCase);
 
     private static void AddTracingExporter(ObservabilityOptions observabilityOptions, TracerProviderBuilder tracing)
     {

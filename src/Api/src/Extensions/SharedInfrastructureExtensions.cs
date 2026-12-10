@@ -68,7 +68,7 @@ public static class SharedInfrastructureExtensions
     {
         var appOptions = app.Configuration.GetOptions<AppOptions>(nameof(AppOptions));
 
-        app.UseServiceDefaults();
+        app.UseServiceDefaults(mapReadiness: false);
 
         app.UseCustomProblemDetails(error =>
             error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null
