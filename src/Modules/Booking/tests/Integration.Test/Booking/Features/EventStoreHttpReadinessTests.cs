@@ -1,0 +1,87 @@
+using System.Net;
+using Booking;
+using BuildingBlocks.Web;
+using MassTransit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using Xunit;
+using BookingProgram = Booking.Host.Program;
+
+namespace Integration.Test.Booking.Features;
+
+public class EventStoreHttpReadinessTests
+{
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task EventStore_availability_affects_readiness_but_not_liveness(
+        HttpStatusCode eventStoreStatus,
+        HttpStatusCode expectedReadiness
+    )
+    {
+        using var probe = new EventStoreProbe(eventStoreStatus);
+        await using var host = new WebApplicationFactory<BookingProgram>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(Environments.Production);
+            builder.ConfigureAppConfiguration(
+                (_, configuration) =>
+                    configuration.AddInMemoryCollection(
+                        new Dictionary<string, string?>
+                        {
+                            ["ConnectionStrings:rabbitmq"] = "amqp://localhost",
+                            ["EventStoreOptions:HealthAddress"] = "http://eventstore.test/unused-base-path",
+                            ["Modules:Booking:BackgroundProcessingEnabled"] = "false",
+                            ["PersistMessageOptions:Enabled"] = "false",
+                        }
+                    )
+            );
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IModuleOutboxMigration<BookingRoot>>();
+                services.RemoveMassTransitHostedService();
+                services.AddHttpClient("EventStoreHttpHealthCheck").ConfigurePrimaryHttpMessageHandler(() => probe);
+                services.PostConfigure<HealthCheckServiceOptions>(options =>
+                {
+                    var externalChecks = options.Registrations.Where(check =>
+                        !check.Tags.Contains("live") && check.Name != "booking-eventstore"
+                    );
+                    foreach (var check in externalChecks.ToArray())
+                    {
+                        options.Registrations.Remove(check);
+                    }
+                });
+            });
+        });
+        using var client = host.CreateClient();
+
+        using var live = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        Assert.Empty(probe.Requests);
+
+        using var ready = await client.GetAsync("/health/ready");
+        Assert.Equal(expectedReadiness, ready.StatusCode);
+        var (method, address) = Assert.Single(probe.Requests);
+        Assert.Equal(HttpMethod.Get, method);
+        Assert.Equal(new Uri("http://eventstore.test/health/live"), address);
+    }
+
+    private sealed class EventStoreProbe(HttpStatusCode status) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, Uri? Address)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            Requests.Add((request.Method, request.RequestUri));
+            return Task.FromResult(new HttpResponseMessage(status));
+        }
+    }
+}
