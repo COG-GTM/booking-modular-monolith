@@ -115,7 +115,7 @@ public class PersistMessageProcessor : IPersistMessageProcessor
     public async Task ProcessAllAsync(CancellationToken cancellationToken = default)
     {
         var messages = await _persistMessageDbContext.PersistMessage
-            .Where(x => x.MessageStatus != MessageStatus.Processed)
+            .Where(x => x.MessageStatus != MessageStatus.Processed && x.DeliveryType != MessageDeliveryType.Inbox)
             .ToListAsync(cancellationToken);
 
         foreach (var message in messages)
