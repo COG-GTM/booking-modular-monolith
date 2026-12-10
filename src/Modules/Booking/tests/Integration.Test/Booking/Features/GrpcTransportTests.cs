@@ -1,7 +1,10 @@
 using System.Net;
 using Booking.Extensions.Infrastructure;
+using BuildingBlocks.Exception;
 using Flight;
 using Grpc.Core;
+using Grpc.Health.V1;
+using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -17,6 +20,33 @@ namespace Integration.Test.Booking.Features;
 
 public class GrpcTransportTests
 {
+    [Fact]
+    public async Task Unknown_grpc_health_service_preserves_not_found_status()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.ConfigureKestrel(options =>
+            options.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = HttpProtocols.Http2)
+        );
+        builder.Services.AddGrpc(options => options.Interceptors.Add<GrpcExceptionInterceptor>());
+        builder.Services.AddGrpcHealthChecks();
+        await using var server = builder.Build();
+        server.MapGrpcHealthChecksService();
+        await server.StartAsync();
+
+        var address = server
+            .Services.GetRequiredService<IServer>()
+            .Features.Get<IServerAddressesFeature>()!
+            .Addresses.Single();
+        using var channel = GrpcChannel.ForAddress(address);
+        var client = new Health.HealthClient(channel);
+
+        var error = await Assert.ThrowsAsync<RpcException>(
+            () => client.CheckAsync(new HealthCheckRequest { Service = "absent" }).ResponseAsync
+        );
+
+        Assert.Equal(StatusCode.NotFound, error.StatusCode);
+    }
+
     [Fact]
     public async Task Booking_clients_discover_upstreams_retry_reads_and_enforce_deadlines()
     {
