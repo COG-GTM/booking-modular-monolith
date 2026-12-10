@@ -136,7 +136,9 @@ var rabbitmq = builder.AddRabbitMQ("rabbitmq", rabbitmqUsername, rabbitmqPasswor
 
 if (builder.ExecutionContext.IsPublishMode)
 {
+    // The data directory is keyed by node name; pin it so a recreated container reopens the same store.
     rabbitmq.WithDataVolume("rabbitmq-data")
+        .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
         .WithLifetime(ContainerLifetime.Persistent);
 }
 
