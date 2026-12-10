@@ -46,15 +46,17 @@ public class PersistedOutboxContractTests
         await AssertReplay(messageId, typeof(LocalEvent).FullName!, data, notification);
     }
 
-    [Fact]
-    public async Task should_leave_an_unresolved_outbox_row_unprocessed()
+    [Theory]
+    [InlineData("BuildingBlocks.Contracts.EventBus.Messages.RemovedEvent")]
+    [InlineData("")]
+    public async Task should_leave_an_unresolved_outbox_row_unprocessed(string dataType)
     {
         await using var dbContext = CreateDbContext();
         var publishEndpoint = Substitute.For<IPublishEndpoint>();
         var processor = CreateProcessor(dbContext, publishEndpoint);
         var row = new PersistMessage(
             Guid.NewGuid(),
-            "BuildingBlocks.Contracts.EventBus.Messages.RemovedEvent",
+            dataType,
             """{"Message":{"Id":"unrecognized"},"Headers":{}}""",
             MessageDeliveryType.Outbox
         );

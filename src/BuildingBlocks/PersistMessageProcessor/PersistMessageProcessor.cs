@@ -131,6 +131,9 @@ public class PersistMessageProcessor : IPersistMessageProcessor
 
     private async Task<bool> ProcessOutboxAsync(PersistMessage message, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrEmpty(message.DataType))
+            return false;
+
         var messageEnvelope = JsonSerializer.Deserialize<MessageEnvelope>(message.Data);
 
         if (messageEnvelope is null || messageEnvelope.Message is null)
