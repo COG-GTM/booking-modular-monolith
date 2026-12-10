@@ -4,18 +4,15 @@
 
 ## Run locally
 
-From the repository root, after following the [monolith's HTTPS setup](../../../../README.md), start both hosts with Flight background processing enabled only in the standalone host:
+From the repository root, after following the [monolith's HTTPS setup](../../../../README.md), start the opt-in Flight host for a side-by-side smoke test. Leave the Compose defaults in place: the monolith continues serving production paths with its Flight worker on, and the standalone host starts with Flight background processing off.
 
 ```sh
 compose=deployments/docker-compose/docker-compose.yaml
-MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=false \
-  docker compose -f "$compose" up --build -d eventstore booking_modular_monolith &&
-FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=true \
-  docker compose -f "$compose" up --build --wait flight-service
+docker compose -f "$compose" up --build --wait eventstore booking_gateway flight-service
 curl --fail http://localhost:5200/health/ready
 ```
 
-Alternatively, start only `postgres mongo rabbitmq` with Compose and run `dotnet run --project src/Modules/Flight/Host`. The default development connection strings point to those dependencies on localhost. Start Identity (currently available in the monolith) to acquire a token for the REST API. For the Compose issuer, follow the [monolith's HTTPS setup](../../../../README.md) and start `eventstore booking_gateway` with `MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=false`. Set `Jwt__Authority` to the token's public issuer and, if discovery is only reachable at an internal address, set `Jwt__MetadataAddress` separately. Verify both protocols against the seeded flight:
+Alternatively, start only `postgres mongo rabbitmq` with Compose and run `dotnet run --project src/Modules/Flight/Host`. The default development connection strings point to those dependencies on localhost. Set `Modules__Flight__BackgroundProcessingEnabled=false` when smoke-testing alongside the monolith. To test standalone writes and publication, use an isolated development stack without a monolith serving Flight traffic. Start Identity (currently available in the monolith) to acquire a token for the REST API. Set `Jwt__Authority` to the token's public issuer and, if discovery is only reachable at an internal address, set `Jwt__MetadataAddress` separately. Verify both protocols with read-only requests against the seeded flight:
 
 ```sh
 flight_id=3c5c0000-97c6-fc34-2eb9-08db322230c9
@@ -28,6 +25,7 @@ Flight applies its EF migrations, seeds Postgres and MongoDB, and initializes th
 
 ## Ownership and cutover
 
-- The Compose profile is opt-in. With both processes running, Compose defaults to background processing **on** in the monolith and **off** in the standalone host. To switch ownership during a coordinated cutover, set `MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=false` and `FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=true`; these set `Modules:Flight:BackgroundProcessingEnabled` in each process. Keep one replica with background processing enabled. The switch stops the outbox poller and module consumer registration; it does not disable writes or migrate data. Do not send production writes to both stores.
-- The gateway still routes Flight to the monolith by default. After completing the data and outbox steps in [ADR 0003](../../../../docs/adr/0003-data-ownership-and-cutover.md), point its Flight route at `http://flight-service:5200` and configure Booking's `Grpc:FlightAddress` to use `http://flight-service:5201` on the Compose network. Roll back routing and background processing together; writes already accepted by the host need reconciliation first.
+- Keep the monolith's Flight worker enabled while either the gateway Flight route or Booking's Flight gRPC client can still send writes there. Each poller handles only its own store, including local Mongo projection commands. Flight currently has no RabbitMQ consumers; if added, the two hosts would compete for any shared Flight queue, despite having separate inboxes. The switch gates both the local poller and that module's consumer registration. It does not block writes or migrate data.
+- For cutover, pause Flight writes through both HTTP and gRPC, wait for in-flight requests, and drain or explicitly account for the monolith's pending outbox and projection work. Follow [ADR 0003](../../../../docs/adr/0003-data-ownership-and-cutover.md) to migrate and validate the final data. With writes still paused, apply `MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=false` to the monolith and verify the worker stopped; then apply `FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=true` to one standalone replica.
+- Point the gateway's Flight route at `http://flight-service:5200` and set Booking's `Grpc:FlightAddress` to `http://flight-service:5201` (`BOOKING_FLIGHT_GRPC_ADDRESS` for Booking in Compose). Verify both destinations and the worker before resuming writes. Roll back under the same write pause and reconcile writes accepted by the host before restoring the monolith as writer.
 - Use `/health/live` for liveness, `/health/ready` for readiness, and the standard gRPC health API for the named Flight service. OpenTelemetry identifies the process as `Flight` and exposes Prometheus metrics at `/metrics`. To send telemetry to a collector, set `ObservabilityOptions__UseOTLPExporter=true` and `ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint`.

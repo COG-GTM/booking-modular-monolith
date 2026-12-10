@@ -369,6 +369,7 @@ services:
       - RabbitMqOptions__UserName=guest
       - RabbitMqOptions__Password=guest
       - Modules__Flight__BackgroundProcessingEnabled=${MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED:-true}
+      - Grpc__FlightAddress=${BOOKING_FLIGHT_GRPC_ADDRESS:-http://flight}
       # Tokens are issued for the public gateway URL; the monolith reads its own discovery document internally.
       - AuthOptions__IssuerUri=http://localhost:5100
       - Jwt__Authority=http://localhost:5100
@@ -381,7 +382,7 @@ services:
           - booking-modular-monolith
 
   #######################################################
-  #  Standalone Flight (opt-in; monolith keeps ownership by default)
+  #  Standalone Flight (opt-in; keep workers off until the coordinated cutover)
   #######################################################
   flight-service:
     profiles: [flight]

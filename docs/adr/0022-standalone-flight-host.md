@@ -14,7 +14,9 @@ Flight cannot be deployed independently while only the monolith composes its end
 
 ## Decision
 
-We will compose the existing Flight module in a standalone, opt-in .NET 10 host using its v1 shared gRPC contract and JWT-protected HTTP routes. The host migrates and seeds `flight_service` and `flight_service_read`, processes its own typed outbox, and publishes the existing message contracts via RabbitMQ. The monolith stays the default ingress target and background worker in Compose. Routing and background ownership switch only as part of a coordinated cutover.
+We will compose the existing Flight module in a standalone, opt-in .NET 10 host using its v1 shared gRPC contract and JWT-protected HTTP routes. The host migrates and seeds `flight_service` and `flight_service_read`, processes its own typed outbox, and publishes the existing message contracts via RabbitMQ. The monolith stays the default HTTP and gRPC target and keeps its Flight worker enabled. The standalone worker is off by default in Compose.
+
+The two pollers act on separate stores, so they do not claim the same persisted work. Disabling the monolith's poller while it is still serving writes would strand local outbox and Mongo projection work (for example, a reservation would not be reflected in seat availability). Flight currently has no RabbitMQ consumers. If added, its stable module queues would be shared between hosts on the same broker and virtual host; competing consumers would write to different stores and could not deduplicate across their separate inboxes. The module switch gates both the local poller and consumer registration; it is not a write gate.
 
 ## Alternatives considered
 
@@ -51,7 +53,7 @@ C4Container
 | Availability SLO and p95 latency | TBD — owner to confirm before ARB. HTTP and gRPC expose readiness checks. |
 | RPO / RTO | TBD — owner to confirm before ARB. Back up the write database and its co-located outbox together. |
 | Expected peak throughput | TBD — owner to confirm before ARB. |
-| Scaling | One active background worker; no outbox row locking. |
+| Scaling | One poller per active store (no outbox row locking) and one owner of Flight's broker consumers. |
 
 ## Security and compliance
 
@@ -63,7 +65,7 @@ TBD — owner to confirm before ARB. Estimate one additional Flight process, Pos
 
 ## Operations
 
-Booking maintainers own the [local runbook](../../src/Modules/Flight/Host/README.md); production on-call, dashboards and alerts are TBD before ARB. Use HTTP liveness/readiness, named gRPC health, and Flight OpenTelemetry metrics. Roll back routing and background ownership together. Reconcile writes accepted after switching to the host before restoring the monolith as writer.
+Booking maintainers own the [local runbook](../../src/Modules/Flight/Host/README.md); production on-call, dashboards and alerts are TBD before ARB. Use HTTP liveness/readiness, named gRPC health, and Flight OpenTelemetry metrics. Pause and drain both HTTP and gRPC writes before handing over the stores and worker, verify both routes reach the new owner, then resume writes. Roll back routing and background ownership under the same write pause, reconciling writes already accepted by the host.
 
 ## Policy exceptions requested
 
