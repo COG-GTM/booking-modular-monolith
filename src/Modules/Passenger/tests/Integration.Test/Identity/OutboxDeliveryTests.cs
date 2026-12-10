@@ -41,7 +41,9 @@ public class OutboxDeliveryTests : PassengerIntegrationTestBase
             );
             var dbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
             outboxId = await dbContext
-                .PersistMessage.Where(row => row.DeliveryType == MessageDeliveryType.Outbox)
+                .PersistMessage.Where(row =>
+                    row.DeliveryType == MessageDeliveryType.Outbox && row.Data.Contains(message.Id.ToString())
+                )
                 .Select(row => row.Id)
                 .SingleAsync();
         }
