@@ -1,6 +1,7 @@
 using Api.Extensions;
 using Booking;
 using Booking.Extensions.Infrastructure;
+using BuildingBlocks.Core;
 using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.Web;
 using Flight.Extensions.Infrastructure;
@@ -16,6 +17,7 @@ builder.AddIdentityModules();
 builder.AddPassengerModules();
 builder.AddPersistMessageProcessor<BookingRoot>(nameof(Booking));
 builder.AddBookingModules();
+builder.Services.AddScoped<IEventDelivery>(sp => sp.GetRequiredService<IEventDelivery<BookingRoot>>());
 builder.Services.AddHttpEventDispatching();
 
 var app = builder.Build();

@@ -1,6 +1,8 @@
 using BuildingBlocks.Core;
 using BuildingBlocks.Core.Event;
+using BuildingBlocks.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Flight.Unit.Test.Common;
@@ -30,6 +32,54 @@ public class EventDispatcherTests
         Assert.Equal(new IntegrationEvent(12), envelope.Message);
         Assert.Empty(envelope.Headers);
         Assert.Equal(new FollowUpCommand(12), Assert.Single(delivery.Scheduled));
+    }
+
+    [Fact]
+    public async Task ModuleOnlyHostDispatchesUntypedEventsThroughItsModule()
+    {
+        var delivery = new RecordingDelivery();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddModuleEventDispatcher<ModuleMapper, ModuleMapper>();
+        services.AddSingleton<IEventDelivery<ModuleMapper>>(delivery);
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<IEventDispatcher>();
+
+        await dispatcher.SendAsync(new DomainEvent(12), typeof(FollowUpCommand));
+        await dispatcher.SendAsync(new IntegrationEvent(42));
+
+        Assert.Equal(new[] { new IntegrationEvent(12), new IntegrationEvent(42) }, delivery.Published.Select(e => e.Message));
+        Assert.Equal(new FollowUpCommand(12), Assert.Single(delivery.Scheduled));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ModuleFirstHostUsesModuleMappersAndExplicitUntypedDelivery(bool useHttp)
+    {
+        var moduleDelivery = new RecordingDelivery();
+        var untypedDelivery = new RecordingDelivery();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddModuleEventDispatcher<ModuleMapper, ModuleMapper>();
+        services.AddSingleton<IEventDelivery<ModuleMapper>>(moduleDelivery);
+        if (useHttp)
+            services.AddHttpEventDispatching();
+        else
+            services.AddEventDispatching();
+        services.TryAddSingleton<IEventDelivery>(untypedDelivery);
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<IEventDispatcher>();
+
+        await dispatcher.SendAsync(new DomainEvent(12));
+        await dispatcher.SendAsync(new IntegrationEvent(42));
+
+        Assert.Equal(new[] { new IntegrationEvent(12), new IntegrationEvent(42) }, untypedDelivery.Published.Select(e => e.Message));
+        Assert.Empty(moduleDelivery.Published);
     }
 
     [Fact]
@@ -64,7 +114,7 @@ public class EventDispatcherTests
             => @event is DomainEvent mapped ? new FollowUpCommand(mapped.Id) : null;
     }
 
-    private sealed class RecordingDelivery : IEventDelivery
+    private sealed class RecordingDelivery : IEventDelivery<ModuleMapper>
     {
         public List<MessageEnvelope> Published { get; } = [];
 
