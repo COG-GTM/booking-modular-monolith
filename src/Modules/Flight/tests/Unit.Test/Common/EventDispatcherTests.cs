@@ -13,6 +13,7 @@ public class EventDispatcherTests
         var delivery = new RecordingDelivery();
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddModuleEventDispatcher<ModuleMapper, ModuleMapper>();
         services.AddEventDispatching();
         services.AddScoped<IEventMapper, ModuleMapper>();
         services.AddSingleton<IEventDelivery>(delivery);

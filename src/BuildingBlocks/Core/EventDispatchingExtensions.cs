@@ -22,7 +22,6 @@ public static class EventDispatchingExtensions
             sp.GetService<IEventDelivery<TModule>>(),
             sp.GetService<IEventHeaders>()
         ));
-        services.TryAddScoped<IEventDispatcher>(sp => sp.GetRequiredService<IEventDispatcher<TModule>>());
         return services;
     }
 }
