@@ -79,6 +79,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{747E254A
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Gateway.Test", "src\Gateway\tests\Gateway.Test\Gateway.Test.csproj", "{F706D603-195C-45A9-B1C1-8439C9A2D9C9}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Contracts", "Contracts", "{07818213-BFC0-8DE9-A8D9-7988B452CEFF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Booking.Contracts.Messages", "src\Contracts\Booking.Contracts.Messages\Booking.Contracts.Messages.csproj", "{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -89,6 +93,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|x64.Build.0 = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Debug|x86.Build.0 = Debug|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|x64.ActiveCfg = Release|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|x86.ActiveCfg = Release|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|x64.Build.0 = Release|Any CPU
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712}.Release|x86.Build.0 = Release|Any CPU
 		{36B477F2-BE8F-4481-A392-32A6585FA187}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{36B477F2-BE8F-4481-A392-32A6585FA187}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{36B477F2-BE8F-4481-A392-32A6585FA187}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -286,6 +302,8 @@ Global
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
+		{07818213-BFC0-8DE9-A8D9-7988B452CEFF} = {9AC7F707-81E5-44D7-8148-28069C8AACEB}
+		{6CCF21BB-AEAE-4C69-B17A-5966C56A7712} = {07818213-BFC0-8DE9-A8D9-7988B452CEFF}
 		{BAD69475-3245-487E-9EC9-AEE8DEE05F2D} = {9AC7F707-81E5-44D7-8148-28069C8AACEB}
 		{127096CA-F39F-4BA7-B4FC-3138D430895B} = {9AC7F707-81E5-44D7-8148-28069C8AACEB}
 		{36B477F2-BE8F-4481-A392-32A6585FA187} = {BAD69475-3245-487E-9EC9-AEE8DEE05F2D}

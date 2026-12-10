@@ -6,6 +6,8 @@ WORKDIR /src
 COPY .editorconfig .
 COPY global.json .
 COPY Directory.Build.props .
+COPY NuGet.Config .
+COPY nuget-feed ./nuget-feed
 
 # Copy project files first (better Docker layer caching)
 COPY src/BuildingBlocks/BuildingBlocks.csproj src/BuildingBlocks/
