@@ -35,6 +35,8 @@ public static class InfrastructureExtensions
 
     public static WebApplication UseBookingModules(this WebApplication app)
     {
+        app.Services.GetService<IModuleOutboxMigration<BookingRoot>>()?.Apply(app, ensureDatabaseCreated: true);
+
         app.MapHealthChecks(
             "/health/ready",
             new HealthCheckOptions { Predicate = check => check.Tags.Contains("booking-ready") }

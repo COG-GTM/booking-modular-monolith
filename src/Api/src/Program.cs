@@ -29,7 +29,6 @@ app.UseAuthorization();
 app.UseFlightModules();
 app.UseIdentityModules();
 app.UsePassengerModules();
-app.UsePersistMessageMigration<BookingRoot>(ensureDatabaseCreated: true);
 app.UseBookingModules();
 app.MapGrpcHealthChecksService();
 

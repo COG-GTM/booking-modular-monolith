@@ -46,6 +46,12 @@ internal sealed class PersistMessageStoreInitializer<TModule>(string moduleName,
     }
 }
 
+internal sealed class PersistMessageStoreMigration<TModule> : IModuleOutboxMigration<TModule>
+{
+    public void Apply(IApplicationBuilder app, bool ensureDatabaseCreated = false) =>
+        app.UsePersistMessageMigration<TModule>(ensureDatabaseCreated);
+}
+
 public static class Extensions
 {
     private static readonly ConcurrentDictionary<string, bool> InitializedStores = new();
@@ -113,6 +119,7 @@ public static class Extensions
 
         builder.Services.AddValidateOptions<PersistMessageOptions>();
         builder.Services.AddSingleton(new PersistMessageModuleOptions<TModule>(moduleName));
+        builder.Services.TryAddSingleton<IModuleOutboxMigration<TModule>, PersistMessageStoreMigration<TModule>>();
 
         builder.Services.AddDbContext<PersistMessageDbContext<TModule>>(
             (sp, options) =>
