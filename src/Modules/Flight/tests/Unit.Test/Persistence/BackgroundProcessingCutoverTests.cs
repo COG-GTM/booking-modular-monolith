@@ -45,6 +45,25 @@ public class BackgroundProcessingCutoverTests
     }
 
     [Fact]
+    public void should_not_discover_consumers_when_all_module_assemblies_are_disabled()
+    {
+        var assemblies = new[] { typeof(CutoverProbeConsumer).Assembly, typeof(TransportType).Assembly };
+        var settings = assemblies.ToDictionary(
+            assembly => $"Modules:{assembly.GetName().Name}:BackgroundProcessingEnabled",
+            _ => (string?)"false"
+        );
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var environment = Substitute.For<IWebHostEnvironment>();
+        environment.EnvironmentName.Returns("test");
+        var services = new ServiceCollection();
+
+        services.AddCustomMassTransit(environment, TransportType.InMemory, configuration, assemblies);
+
+        services.Any(service => service.ServiceType == typeof(CutoverProbeConsumer)).Should().BeFalse();
+        services.Any(service => service.ServiceType == typeof(IBus)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task should_complete_disabled_booking_worker_without_resolving_event_store_subscription()
     {
         var configuration = new ConfigurationBuilder()

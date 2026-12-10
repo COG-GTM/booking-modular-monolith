@@ -5,6 +5,8 @@ WORKDIR /src
 COPY .editorconfig .
 COPY global.json .
 COPY Directory.Build.props .
+COPY NuGet.Config .
+COPY nuget-feed ./nuget-feed
 
 COPY src/BuildingBlocks/BuildingBlocks.csproj src/BuildingBlocks/
 COPY src/Gateway/src/Gateway.csproj src/Gateway/src/
