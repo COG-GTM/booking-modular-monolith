@@ -18,11 +18,24 @@ namespace Integration.Test.Booking.Features;
 public class EventStoreHttpReadinessTests
 {
     [Theory]
-    [InlineData(HttpStatusCode.NoContent, HttpStatusCode.OK)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.NoContent, HttpStatusCode.OK, false, "https://eventstore.test:2114/health/live")]
+    [InlineData(
+        HttpStatusCode.ServiceUnavailable,
+        HttpStatusCode.ServiceUnavailable,
+        false,
+        "https://eventstore.test:2114/health/live"
+    )]
+    [InlineData(
+        HttpStatusCode.ServiceUnavailable,
+        HttpStatusCode.ServiceUnavailable,
+        true,
+        "http://override.test:2115/health/live"
+    )]
     public async Task EventStore_availability_affects_readiness_but_not_liveness(
         HttpStatusCode eventStoreStatus,
-        HttpStatusCode expectedReadiness
+        HttpStatusCode expectedReadiness,
+        bool useConnectionStringOverride,
+        string expectedAddress
     )
     {
         using var probe = new EventStoreProbe(eventStoreStatus);
@@ -35,7 +48,10 @@ public class EventStoreHttpReadinessTests
                         new Dictionary<string, string?>
                         {
                             ["ConnectionStrings:rabbitmq"] = "amqp://localhost",
-                            ["EventStoreOptions:HealthAddress"] = "http://eventstore.test/unused-base-path",
+                            ["EventStoreOptions:ConnectionString"] = "esdb://eventstore.test:2114",
+                            ["ConnectionStrings:eventstore"] = useConnectionStringOverride
+                                ? "esdb://override.test:2115?tls=false"
+                                : null,
                             ["Modules:Booking:BackgroundProcessingEnabled"] = "false",
                             ["PersistMessageOptions:Enabled"] = "false",
                         }
@@ -68,7 +84,7 @@ public class EventStoreHttpReadinessTests
         Assert.Equal(expectedReadiness, ready.StatusCode);
         var (method, address) = Assert.Single(probe.Requests);
         Assert.Equal(HttpMethod.Get, method);
-        Assert.Equal(new Uri("http://eventstore.test/health/live"), address);
+        Assert.Equal(new Uri(expectedAddress), address);
     }
 
     private sealed class EventStoreProbe(HttpStatusCode status) : HttpMessageHandler

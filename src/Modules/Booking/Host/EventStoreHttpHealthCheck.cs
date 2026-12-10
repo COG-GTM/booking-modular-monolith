@@ -1,22 +1,20 @@
+using EventStore.Client;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 
 namespace Booking.Host;
 
-internal sealed class EventStoreHealthOptions
-{
-    public Uri? HealthAddress { get; set; }
-}
-
-internal sealed class EventStoreHttpHealthCheck(HttpClient client, IOptions<EventStoreHealthOptions> options)
-    : IHealthCheck
+internal sealed class EventStoreHttpHealthCheck(HttpClient client, EventStoreClientSettings eventStore) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default
     )
     {
-        var healthAddress = new Uri(options.Value.HealthAddress!, "/health/live");
+        var address = eventStore.ConnectivitySettings.Address;
+        if (address is null)
+            return HealthCheckResult.Unhealthy("EventStoreDB readiness requires a direct node connection.");
+
+        var healthAddress = new Uri(address, "/health/live");
         using var response = await client.GetAsync(healthAddress, cancellationToken);
         return response.IsSuccessStatusCode
             ? HealthCheckResult.Healthy()

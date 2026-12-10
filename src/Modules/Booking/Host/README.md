@@ -22,7 +22,7 @@ For a standalone process use `dotnet run --project src/Modules/Booking/Host --ur
 | --- | --- |
 | `ConnectionStrings:booking-persist-message` | Pre-provisioned PostgreSQL outbox database (e.g. `booking_host_outbox`); the role must own that database's schema |
 | `ConnectionStrings:mongo`, `MongoOptions:Services:Booking:DatabaseName` | MongoDB connection and host-owned read database; defaults to `booking_host_read` |
-| `EventStoreOptions:ConnectionString`, `EventStoreOptions:HealthAddress` | Host-owned ESDB connection and HTTP(S) origin probed at `/health/live` |
+| `ConnectionStrings:eventstore` or `EventStoreOptions:ConnectionString` | Direct connection to the host-owned ESDB node. Readiness probes `/health/live` on that node; `ConnectionStrings:eventstore` takes precedence. |
 | `ConnectionStrings:rabbitmq` | RabbitMQ connection URI |
 | `Grpc:FlightAddress`, `Grpc:PassengerAddress` | Absolute HTTP(S) endpoints or service names; for service discovery configure `Services:flight:https:0` and `Services:passenger:https:0` (or the matching HTTP scheme) |
 | `Jwt:Authority`, `Jwt:Audience`, `Jwt:MetadataAddress` | Public token issuer, required API scope/audience, optional internal discovery address |

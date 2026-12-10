@@ -7,15 +7,6 @@ internal static class BookingHostHealthChecks
 {
     public static void AddBookingHostReadiness(this IServiceCollection services)
     {
-        services
-            .AddOptions<EventStoreHealthOptions>()
-            .BindConfiguration("EventStoreOptions")
-            .Validate(
-                options => options.HealthAddress is { IsAbsoluteUri: true, Scheme: "http" or "https" },
-                "EventStoreOptions:HealthAddress must be an absolute HTTP(S) URL."
-            )
-            .ValidateOnStart();
-
 #pragma warning disable EXTEXP0001
         services.AddHttpClient<EventStoreHttpHealthCheck>().RemoveAllResilienceHandlers();
 #pragma warning restore EXTEXP0001

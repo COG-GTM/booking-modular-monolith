@@ -84,7 +84,6 @@ public class BookingHostTests
         }
         postgresConnection.Database = outboxDatabase;
 
-        var healthAddress = new UriBuilder("http", eventStore.Hostname, eventStore.GetMappedPublicPort(2113)).Uri;
         await using var factory = new WebApplicationFactory<BookingProgram>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(Environments.Production);
@@ -97,7 +96,6 @@ public class BookingHostTests
                             ["ConnectionStrings:mongo"] = mongo.GetConnectionString(),
                             ["ConnectionStrings:rabbitmq"] = rabbit.GetConnectionString(),
                             ["EventStoreOptions:ConnectionString"] = eventStore.GetConnectionString(),
-                            ["EventStoreOptions:HealthAddress"] = healthAddress.ToString(),
                             ["MongoOptions:Services:Booking:DatabaseName"] = readDatabase,
                             ["Grpc:FlightAddress"] = "http://flight",
                             ["Grpc:PassengerAddress"] = "http://passenger",

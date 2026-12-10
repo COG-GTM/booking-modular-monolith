@@ -28,14 +28,13 @@ public static class EventStoreDBConfigExtensions
     )
     {
         services
-            .AddSingleton(x =>
-            {
-                var aspireConnectionString = configuration.GetConnectionString("eventstore");
-                var eventStoreOptions = services.GetOptions<EventStoreOptions>(nameof(EventStoreOptions));
-                return new EventStoreClient(
-                    EventStoreClientSettings.Create(aspireConnectionString ?? eventStoreOptions.ConnectionString)
-                );
-            })
+            .AddSingleton(_ =>
+                EventStoreClientSettings.Create(
+                    configuration.GetConnectionString("eventstore")
+                        ?? configuration.GetOptions<EventStoreOptions>(nameof(EventStoreOptions)).ConnectionString
+                )
+            )
+            .AddSingleton(provider => new EventStoreClient(provider.GetRequiredService<EventStoreClientSettings>()))
             .AddScoped(typeof(IEventStoreDBRepository<>), typeof(EventStoreDBRepository<>))
             .AddTransient<EventStoreDBSubscriptionToAll, EventStoreDBSubscriptionToAll>();
 
