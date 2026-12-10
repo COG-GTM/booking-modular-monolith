@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+compose=(docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml
+  -f deployments/docker-compose/docker-compose.services.yaml)
+gateway=http://localhost:5100
+flight=3c5c0000-97c6-fc34-2eb9-08db322230c9
+run_id="ab503-$(date +%s)-${RANDOM}"
+printf -v passport 'AB%04X%04X' "$RANDOM" "$RANDOM"
+
+json() { curl --fail-with-body --silent --show-error --max-time 10 "$@"; }
+
+retry() {
+  local result
+  for ((attempt = 0; attempt < 60; attempt++)); do
+    if result=$("$@"); then
+      printf '%s\n' "$result"
+      return
+    fi
+    sleep 2
+  done
+  printf '%s\n' "$result" >&2
+  return 1
+}
+
+json "$gateway/gateway/health" | jq -Rer 'select(. == "Healthy")'
+json "$gateway/.well-known/openid-configuration" |
+  jq -e --arg gateway "$gateway" '.issuer == $gateway and .token_endpoint == ($gateway + "/connect/token")' >/dev/null
+
+token=$(json "$gateway/connect/token" -u client:secret \
+  --data-urlencode grant_type=password --data-urlencode username=samh \
+  --data-urlencode 'password=Admin@123456' --data-urlencode scope=booking-modular-monolith | jq -er .access_token)
+auth=(-H "Authorization: Bearer $token" -H 'Content-Type: application/json')
+echo 'Identity: discovery and password grant through gateway'
+
+registration=$(jq -n --arg run "$run_id" --arg passport "$passport" \
+  '{firstName:"Compose",lastName:"Smoke",username:$run,email:($run+"@example.com"),
+    password:"BookingSmoke123!",confirmPassword:"BookingSmoke123!",passportNumber:$passport}')
+json "${auth[@]}" -d "$registration" "$gateway/api/v1/identity/register-user" |
+  jq -e --arg passport "$passport" '.passportNumber == $passport' >/dev/null
+
+passenger_registration=$(jq -n --arg passport "$passport" '{passportNumber:$passport,passengerType:1,age:30}')
+complete_registration() {
+  curl --silent --show-error --max-time 10 "${auth[@]}" -d "$passenger_registration" \
+    "$gateway/api/v1/passenger/complete-registration" | jq -er '.passengerDto.id // empty'
+}
+passenger=$(retry complete_registration)
+retry json "${auth[@]}" "$gateway/api/v1/passenger/$passenger" >/dev/null
+echo "Passenger: registered through Identity, delivered via RabbitMQ and completed through gateway ($passenger)"
+
+json "${auth[@]}" "$gateway/api/v1/flight/$flight" >/dev/null
+booking=$(jq -n --arg flight "$flight" --arg passenger "$passenger" --arg run "$run_id" \
+  '{flightId:$flight,passengerId:$passenger,description:$run}')
+json "${auth[@]}" -d "$booking" "$gateway/api/v1/booking" | jq -e '.id | type == "number"'
+echo 'Booking: created through gateway using the standalone gRPC services'
+
+find_projection() {
+  "${compose[@]}" exec -T mongo mongosh booking_host_read --quiet --eval \
+    "const row = db.booking.findOne({'trip.description': '$run_id'}); if (!row) quit(1); print(row.bookId.toString())"
+}
+book_id=$(retry find_projection)
+echo "Mongo: found Booking projection $book_id"
+
+json http://localhost:2113/streams/Booking-"$book_id"/0 -H 'Accept: application/vnd.eventstore.atom+json' |
+  jq -e '.content.eventType | endswith("_BookingCreatedDomainEvent")' >/dev/null
+echo "EventStoreDB: found BookingCreatedDomainEvent in Booking-$book_id"

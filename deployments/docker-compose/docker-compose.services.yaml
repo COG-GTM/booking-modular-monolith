@@ -1,0 +1,209 @@
+# Use with docker-compose.infrastructure.yaml, in that order.
+name: booking-services
+
+x-http-health: &http-health
+  test:
+    - CMD-SHELL
+    - >-
+      bash -ec 'exec 3<>/dev/tcp/127.0.0.1/$$HEALTH_PORT;
+      printf "GET %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" "$$HEALTH_PATH" >&3;
+      read -r status <&3; [[ "$$status" == "HTTP/1.1 2"* ]]'
+  interval: 5s
+  timeout: 4s
+  retries: 24
+
+x-jwt: &jwt
+  Jwt__Authority: http://localhost:5100
+  Jwt__MetadataAddress: http://identity-service:8080/.well-known/openid-configuration
+
+x-telemetry: &telemetry
+  ObservabilityOptions__UseOTLPExporter: "true"
+  ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint: http://otel-collector:4317
+
+x-host: &host
+  restart: unless-stopped
+  networks: [infrastructure]
+  healthcheck: *http-health
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    volumes:
+      - ../configs/postgres/init-booking-host.sql:/docker-entrypoint-initdb.d/02-booking-host.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\""]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  mongo:
+    image: ${MONGO_IMAGE:-mongo:latest}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "if (!db.adminCommand('ping').ok) quit(1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-rabbitmq:management}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  redis:
+    image: ${REDIS_IMAGE:-redis}
+
+  eventstore:
+    container_name: booking-services-eventstore
+    image: ${EVENTSTORE_IMAGE:-eventstore/eventstore:latest}
+    environment:
+      HEALTH_PORT: "2113"
+      HEALTH_PATH: /health/live
+    volumes:
+      - booking-eventstore-data:/var/lib/eventstore
+    healthcheck: *http-health
+
+  identity-service:
+    <<: *host
+    build:
+      context: ../../
+      dockerfile: src/Modules/Identity/Dockerfile
+    ports:
+      - "127.0.0.1:5204:8080"
+    volumes:
+      - identity-keys:/identity-keys
+    environment:
+      <<: [*jwt, *telemetry]
+      HEALTH_PORT: "8080"
+      HEALTH_PATH: /health
+      PostgresOptions__ConnectionStrings__Identity: "Host=postgres;Database=identity_service;Username=identity_service_user;Password=identity_service_pass"
+      AuthOptions__IssuerUri: http://localhost:5100
+      AuthOptions__SeedDemoUsers: ${IDENTITY_SERVICE_SEED_DEMO_USERS:-true}
+      AuthOptions__SigningKeyPath: /identity-keys/tempkey.jwk
+      AuthOptions__DataProtectionKeysPath: /identity-keys/DataProtection-Keys
+      Modules__Identity__BackgroundProcessingEnabled: "true"
+      RabbitMqOptions__HostName: rabbitmq
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      passenger-service:
+        condition: service_healthy
+
+  flight-service:
+    <<: *host
+    build:
+      context: ../../
+      dockerfile: src/Modules/Flight/Dockerfile
+    ports:
+      - "127.0.0.1:5202:5202"
+    environment:
+      <<: [*jwt, *telemetry]
+      HEALTH_PORT: "5202"
+      HEALTH_PATH: /health/ready
+      PostgresOptions__ConnectionStrings__Flight: "Host=postgres;Database=flight_service;Username=flight_service_user;Password=flight_service_pass"
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+      Modules__Flight__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  passenger-service:
+    <<: *host
+    build:
+      context: ../../
+      dockerfile: src/Modules/Passenger/Host/Dockerfile
+    ports:
+      - "127.0.0.1:5200:5200"
+    environment:
+      <<: [*jwt, *telemetry]
+      HEALTH_PORT: "5200"
+      HEALTH_PATH: /health/ready
+      PostgresOptions__ConnectionStrings__Passenger: "Host=postgres;Database=passenger_service;Username=passenger_service_user;Password=passenger_service_pass"
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      RabbitMqOptions__HostName: rabbitmq
+      Modules__Passenger__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  booking-host:
+    <<: *host
+    build:
+      context: ../../
+      dockerfile: src/Modules/Booking/Host/Dockerfile
+    ports:
+      - "127.0.0.1:5205:8080"
+    environment:
+      <<: [*jwt, *telemetry]
+      HEALTH_PORT: "8080"
+      HEALTH_PATH: /health/ready
+      ConnectionStrings__booking-persist-message: "Host=postgres;Database=booking_host_outbox;Username=booking_host_user;Password=booking_host_pass"
+      ConnectionStrings__mongo: mongodb://mongo:27017
+      ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+      EventStoreOptions__ConnectionString: esdb://eventstore:2113?tls=false
+      Grpc__FlightAddress: http://flight-service:5203
+      Grpc__PassengerAddress: http://passenger-service:5201
+      Modules__Booking__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eventstore:
+        condition: service_healthy
+      flight-service:
+        condition: service_healthy
+      passenger-service:
+        condition: service_healthy
+
+  booking_gateway:
+    <<: *host
+    build:
+      context: ../../
+      dockerfile: src/Gateway/Dockerfile
+    ports:
+      - "127.0.0.1:5100:80"
+    environment:
+      <<: [*jwt, *telemetry]
+      HEALTH_PORT: "80"
+      HEALTH_PATH: /gateway/health
+      ReverseProxy__Routes__identity-oidc__ClusterId: identity-service
+      ReverseProxy__Routes__identity-discovery__ClusterId: identity-service
+      ReverseProxy__Routes__identity-api__ClusterId: identity-service
+      ReverseProxy__Routes__flight-api__ClusterId: flight-service
+      ReverseProxy__Routes__passenger-api__ClusterId: passenger-service
+      ReverseProxy__Routes__booking-api__ClusterId: booking-host
+      ReverseProxy__Routes__api-fallback__ClusterId: identity-service
+      ReverseProxy__Routes__monolith-fallback__ClusterId: identity-service
+      ReverseProxy__Clusters__identity-service__Destinations__primary__Address: http://identity-service:8080
+      ReverseProxy__Clusters__flight-service__Destinations__primary__Address: http://flight-service:5202
+      ReverseProxy__Clusters__passenger-service__Destinations__primary__Address: http://passenger-service:5200
+      ReverseProxy__Clusters__booking-host__Destinations__primary__Address: http://booking-host:8080
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      flight-service:
+        condition: service_healthy
+      passenger-service:
+        condition: service_healthy
+      booking-host:
+        condition: service_healthy
+
+volumes:
+  identity-keys:
+  booking-eventstore-data:
