@@ -75,6 +75,13 @@ public static class SharedInfrastructureExtensions
         if (!string.IsNullOrWhiteSpace(identity))
             checks.AddNpgSql(identity, name: "identity-postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
 
+        var passenger = BuildingBlocks.EFCore.Extensions.ResolvePostgresConnectionString(
+            builder.Configuration,
+            nameof(Passenger)
+        );
+        if (!string.IsNullOrWhiteSpace(passenger))
+            checks.AddNpgSql(passenger, name: "passenger-postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
+
         var bookingOutbox = BuildingBlocks.PersistMessageProcessor.Extensions.ResolvePersistMessageConnectionString(
             builder.Configuration,
             nameof(Booking)

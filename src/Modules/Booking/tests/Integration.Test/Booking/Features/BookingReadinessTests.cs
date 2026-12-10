@@ -16,6 +16,7 @@ public class BookingReadinessTests
 {
     [Theory]
     [InlineData("ConnectionStrings:identity", "identity-postgres")]
+    [InlineData("PostgresOptions:ConnectionStrings:Passenger", "passenger-postgres")]
     [InlineData("ConnectionStrings:booking-persist-message", "booking-outbox")]
     public async Task Monolith_postgres_checks_are_used_by_readiness_but_not_liveness(
         string configKey,
