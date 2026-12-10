@@ -3,6 +3,7 @@ using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.TestBase;
 using global::Booking.Extensions.Infrastructure;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -20,9 +21,8 @@ public class BookingOutboxStartupTests
             .Build();
         await postgres.StartAsync();
 
-        var builder = WebApplication.CreateBuilder();
+        var builder = CreateBookingHostBuilder();
         builder.Configuration["ConnectionStrings:booking-persist-message"] = postgres.GetConnectionString();
-        builder.Services.AddHealthChecks();
         builder.AddPersistMessageProcessor<BookingRoot>("Booking");
 
         await using var app = builder.Build();
@@ -36,10 +36,23 @@ public class BookingOutboxStartupTests
     [Fact]
     public async Task Booking_module_can_start_without_a_sql_outbox()
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.Services.AddHealthChecks();
+        var builder = CreateBookingHostBuilder();
 
         await using var app = builder.Build();
         app.UseBookingModules();
+        await app.StartAsync();
+
+        Assert.True(app.Lifetime.ApplicationStarted.IsCancellationRequested);
+    }
+
+    private static WebApplicationBuilder CreateBookingHostBuilder()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["Grpc:FlightAddress"] = "http://localhost";
+        builder.Configuration["Grpc:PassengerAddress"] = "http://localhost";
+        builder.Configuration["Modules:Booking:BackgroundProcessingEnabled"] = "false";
+        builder.AddBookingModules();
+        return builder;
     }
 }
