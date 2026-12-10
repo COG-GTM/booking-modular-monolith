@@ -378,7 +378,7 @@ services:
       - AuthOptions__IssuerUri=http://localhost:5100
       - Jwt__Authority=http://localhost:5100
       - Jwt__MetadataAddress=http://localhost/.well-known/openid-configuration
-      - AuthOptions__SigningKeyPath=/identity-keys/tempkey.jwk
+      - AuthOptions__SigningKeyPath=${MONOLITH_IDENTITY_SIGNING_KEY_PATH:-}
       - AuthOptions__DataProtectionKeysPath=/identity-keys/DataProtection-Keys
       - Modules__Identity__BackgroundProcessingEnabled=${MONOLITH_IDENTITY_BACKGROUND_PROCESSING_ENABLED:-true}
     depends_on:
