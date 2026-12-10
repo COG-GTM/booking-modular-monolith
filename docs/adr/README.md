@@ -1,6 +1,6 @@
 # Architecture decision records
 
-These records define decisions for the AB-488 migration. The [target architecture diagram](../architecture/target-architecture.md) shows the intended end state and the route to it.
+These records define the target architecture and implementation decisions for the AB-488 migration. The [target architecture diagram](../architecture/target-architecture.md) shows the intended end state and the route to it.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
@@ -8,6 +8,9 @@ These records define decisions for the AB-488 migration. The [target architectur
 | [0002](0002-inter-service-communication.md) | Synchronous gRPC and asynchronous RabbitMQ | Proposed |
 | [0003](0003-data-ownership-and-cutover.md) | Private storage and single ownership during cutover | Proposed |
 | [0004](0004-contract-versioning-and-compatibility.md) | Contract and protobuf compatibility | Proposed |
+| [0010](0010-yarp-api-gateway-single-ingress.md) | YARP API gateway as the single public ingress (AB-489) | Proposed |
+| [0013](0013-per-service-database-and-outbox-isolation.md) | Per-service database, outbox/inbox, and MongoDB read-store isolation (AB-492) | Proposed |
 | [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
+| [0026](0026-versioned-integration-event-package.md) | Versioned integration-event NuGet package | Proposed |
 
 ARB ticket: **TO BE CREATED**. The final epic PR to main waits for ARB sign-off; foundation work may proceed on the integration branch.

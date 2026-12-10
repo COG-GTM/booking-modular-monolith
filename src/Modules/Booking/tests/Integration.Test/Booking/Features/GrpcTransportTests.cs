@@ -140,10 +140,7 @@ public class GrpcTransportTests
                 await Task.Delay(Timeout.InfiniteTimeSpan, context.CancellationToken);
             }
 
-            return new Passenger.GetPassengerByIdResult
-            {
-                PassengerDto = new PassengerResponse { Id = "passenger-1" },
-            };
+            return new Passenger.GetPassengerByIdResult { PassengerDto = new PassengerResponse { Id = "passenger-1" } };
         }
     }
 

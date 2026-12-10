@@ -6,7 +6,7 @@
 
 ## Context
 
-The monolith and independently deployed services will run different versions during a rollout or rollback. The event DTOs in [BuildingBlocks/Contracts/EventBus.Messages](../../src/BuildingBlocks/Contracts/EventBus.Messages) compile in [BuildingBlocks.csproj](../../src/BuildingBlocks/BuildingBlocks.csproj); they are not currently a separately versioned package. At the time of this decision, the separate Booking proto copies declared `bookingFlight` and `bookingPassenger` while the providers declared `flight` and `passenger`; matching fields alone did not establish matching RPC paths. [ADR 0015](0015-shared-grpc-contracts-and-discovery.md) records the shared contract implementation.
+The monolith and independently deployed services will run different versions during a rollout or rollback. At the time of this decision integration-event DTOs compiled into BuildingBlocks. [ADR 0026](0026-versioned-integration-event-package.md) defines their extraction. The separate Booking proto copies declared `bookingFlight` and `bookingPassenger` while the providers declared `flight` and `passenger`; matching fields alone did not establish matching RPC paths. [ADR 0015](0015-shared-grpc-contracts-and-discovery.md) records the shared contract implementation.
 
 ## Decision
 

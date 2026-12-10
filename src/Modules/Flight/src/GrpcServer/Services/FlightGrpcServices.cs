@@ -28,11 +28,17 @@ public class FlightGrpcServices : FlightGrpcService.FlightGrpcServiceBase
         return result.Adapt<GetFlightByIdResult>();
     }
 
-    public override async Task<GetAvailableSeatsResult> GetAvailableSeats(GetAvailableSeatsRequest request, ServerCallContext context)
+    public override async Task<GetAvailableSeatsResult> GetAvailableSeats(
+        GetAvailableSeatsRequest request,
+        ServerCallContext context
+    )
     {
         var result = new GetAvailableSeatsResult();
 
-        var availableSeats = await _mediator.Send(new GetAvailableSeats(new Guid(request.FlightId)), context.CancellationToken);
+        var availableSeats = await _mediator.Send(
+            new GetAvailableSeats(new Guid(request.FlightId)),
+            context.CancellationToken
+        );
 
         if (availableSeats?.SeatDtos == null)
         {
@@ -49,7 +55,10 @@ public class FlightGrpcServices : FlightGrpcService.FlightGrpcServiceBase
 
     public override async Task<ReserveSeatResult> ReserveSeat(ReserveSeatRequest request, ServerCallContext context)
     {
-        var result = await _mediator.Send(new ReserveSeat(new Guid(request.FlightId), request.SeatNumber), context.CancellationToken);
+        var result = await _mediator.Send(
+            new ReserveSeat(new Guid(request.FlightId), request.SeatNumber),
+            context.CancellationToken
+        );
         return result.Adapt<ReserveSeatResult>();
     }
 }
