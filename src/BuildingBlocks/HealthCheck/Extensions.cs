@@ -89,6 +89,7 @@ public static class Extensions
                     setup.AddHealthCheckEndpoint($"Self Check - {appOptions.Name}", HealthEndpointPath);
                 })
                 .AddInMemoryStorage();
+            services.AddSingleton(new HealthDashboardRegistration());
         }
 
         return services;
@@ -96,8 +97,6 @@ public static class Extensions
 
     public static WebApplication UseCustomHealthCheck(this WebApplication app)
     {
-        var healthOptions = app.Configuration.GetOptions<HealthOptions>(nameof(HealthOptions));
-
         if (app.Environment.IsDevelopment())
         {
             app.MapHealthChecks(
@@ -110,9 +109,11 @@ public static class Extensions
             );
         }
 
-        if (healthOptions.Enabled)
+        if (app.Services.GetService<HealthDashboardRegistration>() is not null)
             app.MapHealthChecksUI(options => options.UIPath = "/health-ui");
 
         return app;
     }
+
+    private sealed class HealthDashboardRegistration { }
 }
