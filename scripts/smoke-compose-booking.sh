@@ -2,14 +2,14 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-compose=(docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml
+compose=(docker compose -p booking-services -f deployments/docker-compose/docker-compose.infrastructure.yaml
   -f deployments/docker-compose/docker-compose.services.yaml)
 gateway=http://localhost:5100
 flight=3c5c0000-97c6-fc34-2eb9-08db322230c9
 run_id="ab503-$(date +%s)-${RANDOM}"
 printf -v passport 'AB%04X%04X' "$RANDOM" "$RANDOM"
 
-json() { curl --fail-with-body --silent --show-error --max-time 10 "$@"; }
+json() { curl --ipv4 --noproxy localhost --fail-with-body --silent --show-error --max-time 10 "$@"; }
 
 retry() {
   local result
@@ -23,6 +23,14 @@ retry() {
   printf '%s\n' "$result" >&2
   return 1
 }
+
+if ! "${compose[@]}" ps --format json booking_gateway | jq -es '
+  any(.[]; .Service == "booking_gateway" and .State == "running" and .Health == "healthy"
+    and any(.Publishers[]?; .URL == "127.0.0.1" and .TargetPort == 80 and .PublishedPort == 5100
+      and .Protocol == "tcp"))' >/dev/null; then
+  echo "Expected the standalone booking-services gateway to be healthy and published on 127.0.0.1:5100." >&2
+  exit 1
+fi
 
 json "$gateway/gateway/health" | jq -Rer 'select(. == "Healthy")'
 json "$gateway/.well-known/openid-configuration" |
@@ -42,11 +50,17 @@ json "${auth[@]}" -d "$registration" "$gateway/api/v1/identity/register-user" |
 
 passenger_registration=$(jq -n --arg passport "$passport" '{passportNumber:$passport,passengerType:1,age:30}')
 complete_registration() {
-  curl --silent --show-error --max-time 10 "${auth[@]}" -d "$passenger_registration" \
+  curl --ipv4 --noproxy localhost --silent --show-error --max-time 10 "${auth[@]}" -d "$passenger_registration" \
     "$gateway/api/v1/passenger/complete-registration" | jq -er '.passengerDto.id // empty'
 }
 passenger=$(retry complete_registration)
-retry json "${auth[@]}" "$gateway/api/v1/passenger/$passenger" >/dev/null
+passenger_projected() {
+  curl --ipv4 --noproxy localhost --silent --show-error --max-time 10 "${auth[@]}" \
+    "$gateway/api/v1/passenger/$passenger" |
+    jq -e --arg id "$passenger" --arg passport "$passport" \
+      '.passengerDto | .id == $id and .passportNumber == $passport and .age == 30'
+}
+retry passenger_projected >/dev/null
 echo "Passenger: registered through Identity, delivered via RabbitMQ and completed through gateway ($passenger)"
 
 json "${auth[@]}" "$gateway/api/v1/flight/$flight" >/dev/null
