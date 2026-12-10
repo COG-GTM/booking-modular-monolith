@@ -13,7 +13,7 @@
 
 This change adds a deployable gateway host ([src/Gateway](../../src/Gateway)) in front of the monolith, wired into docker-compose and Aspire. It becomes the public ingress and validates bearer tokens at the edge.
 
-ARB triggers: T1 (new deployable service: `Gateway`), T6 (new public ingress; JWT validation, CORS and rate limiting move to the edge; in docker-compose the token issuer becomes the gateway URL `http://localhost:5100`).
+ARB triggers: T1 (new deployable service: `Gateway`), T6 (new public ingress; JWT validation, CORS and rate limiting move to the edge; in docker-compose the token issuer becomes the gateway URL `http://localhost:5100`). T8 (shared platform component in front of every module's public routes).
 
 ## Decision
 
