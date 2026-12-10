@@ -8,22 +8,26 @@ namespace Booking.Contracts.Test;
 
 public class CompatibilityTests
 {
+    private static readonly JsonSerializerOptions OutboxJson = JsonSerializerOptions.Default;
+
     [Fact]
     public void PublishedMessagesPreserveTheirContract()
     {
         var messages = typeof(IIntegrationEvent)
             .Assembly.GetExportedTypes()
             .Where(type => !type.IsAbstract && typeof(IIntegrationEvent).IsAssignableFrom(type));
-        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        json.MakeReadOnly(populateMissingResolver: true);
-
-        var current = messages.SelectMany(type =>
-            json.GetTypeInfo(type)
-                .Properties.Where(property => property.Get is not null && property.Set is not null)
-                .Select(property => $"property {type.FullName}.{property.Name} {property.PropertyType.FullName}")
-                .Prepend($"event {type.FullName}")
-        );
+        var current = messages.SelectMany(type => DescribeMessageProperties(type).Prepend($"event {type.FullName}"));
         AssertCompatible("messages.baseline", current);
+    }
+
+    [Fact]
+    public void OutboxPropertyRenamesThatOnlyChangeCaseAreDetected()
+    {
+        var deployed = $"property {typeof(CaseChangedUserCreated).FullName}.PassportNumber System.String";
+        Assert.Equal(
+            new[] { deployed },
+            MissingEntries([deployed], DescribeMessageProperties(typeof(CaseChangedUserCreated)))
+        );
     }
 
     [Fact]
@@ -71,6 +75,16 @@ public class CompatibilityTests
 
     private static string[] MissingEntries(IEnumerable<string> baseline, IEnumerable<string> current) =>
         baseline.Except(current, StringComparer.Ordinal).ToArray();
+
+    private static IEnumerable<string> DescribeMessageProperties(Type type) =>
+        OutboxJson
+            .GetTypeInfo(type)
+            .Properties.Where(property =>
+                property.Get is not null && (property.Set is not null || property.AssociatedParameter is not null)
+            )
+            .Select(property => $"property {type.FullName}.{property.Name} {property.PropertyType.FullName}");
+
+    private sealed record CaseChangedUserCreated(string passportNumber);
 
     private static IEnumerable<string> DescribeFile(FileDescriptor file) =>
         file

@@ -1,24 +1,24 @@
 event BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated
-property BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.AircraftCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.AirportCreated
-property BuildingBlocks.Contracts.EventBus.Messages.AirportCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.AirportCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.BookingCreated
-property BuildingBlocks.Contracts.EventBus.Messages.BookingCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.BookingCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightCreated
-property BuildingBlocks.Contracts.EventBus.Messages.FlightCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted
-property BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightDeleted.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated
-property BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.FlightUpdated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated
-property BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.PassengerCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted
-property BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.PassengerRegistrationCompleted.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.SeatCreated
-property BuildingBlocks.Contracts.EventBus.Messages.SeatCreated.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.SeatCreated.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.SeatReserved
-property BuildingBlocks.Contracts.EventBus.Messages.SeatReserved.id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.SeatReserved.Id System.Guid
 event BuildingBlocks.Contracts.EventBus.Messages.UserCreated
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.id System.Guid
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.name System.String
-property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.passportNumber System.String
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Id System.Guid
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.Name System.String
+property BuildingBlocks.Contracts.EventBus.Messages.UserCreated.PassportNumber System.String
