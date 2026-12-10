@@ -12,6 +12,7 @@ services:
     depends_on:
       booking-host:
         condition: service_started
+        required: false
     environment:
       ReverseProxy__Routes__booking-api__ClusterId: booking-host
       ReverseProxy__Clusters__booking-host__Destinations__primary__Address: http://booking-host:8080
@@ -39,8 +40,10 @@ services:
         condition: service_started
       booking-postgres:
         condition: service_healthy
+        required: false
       booking-eventstore:
         condition: service_healthy
+        required: false
       mongo:
         condition: service_started
       rabbitmq:
