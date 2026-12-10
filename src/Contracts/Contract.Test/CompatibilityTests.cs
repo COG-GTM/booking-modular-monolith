@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BuildingBlocks.Core.Event;
 using Google.Protobuf.Reflection;
 using Xunit;
@@ -16,8 +17,17 @@ public class CompatibilityTests
         var messages = typeof(IIntegrationEvent)
             .Assembly.GetExportedTypes()
             .Where(type => !type.IsAbstract && typeof(IIntegrationEvent).IsAssignableFrom(type));
-        var current = messages.SelectMany(type => DescribeMessageProperties(type).Prepend($"event {type.FullName}"));
-        AssertCompatible("messages.baseline", current);
+        var deployed = ReadBaseline("messages.baseline");
+        var properties = messages.SelectMany(DescribeMessageProperties).ToArray();
+        var current = messages
+            .Select(type => $"event {type.FullName}")
+            .Concat(properties.Select(property => property.Entry));
+        var problems = MissingEntries(
+                deployed.Where(entry => !entry.StartsWith("required ", StringComparison.Ordinal)),
+                current
+            )
+            .Concat(NewRequiredEntries(deployed, properties));
+        AssertNoProblems("messages.baseline", problems);
     }
 
     [Fact]
@@ -26,8 +36,34 @@ public class CompatibilityTests
         var deployed = $"property {typeof(CaseChangedUserCreated).FullName}.PassportNumber System.String";
         Assert.Equal(
             new[] { deployed },
-            MissingEntries([deployed], DescribeMessageProperties(typeof(CaseChangedUserCreated)))
+            MissingEntries(
+                [deployed],
+                DescribeMessageProperties(typeof(CaseChangedUserCreated)).Select(property => property.Entry)
+            )
         );
+    }
+
+    [Theory]
+    [InlineData(typeof(WithJsonRequired), nameof(WithJsonRequired.PassportNumber))]
+    [InlineData(typeof(WithRequiredProperty), nameof(WithRequiredProperty.PassportNumber))]
+    [InlineData(typeof(WithRequiredParameter), nameof(WithRequiredParameter.PassportNumber))]
+    public void AddedRequiredOutboxPropertiesAreDetected(Type type, string member)
+    {
+        var deployed = new[] { $"event {type.FullName}", $"required {type.FullName}.Name System.String" };
+        Assert.Equal(
+            new[] { $"required {type.FullName}.{member} System.String" },
+            NewRequiredEntries(deployed, DescribeMessageProperties(type))
+        );
+    }
+
+    [Fact]
+    public void AddedOptionalOutboxPropertiesAndNewEventsAreCompatible()
+    {
+        var type = typeof(WithOptionalParameter);
+        var deployed = new[] { $"event {type.FullName}", $"required {type.FullName}.Name System.String" };
+        var properties = DescribeMessageProperties(type)
+            .Concat(DescribeMessageProperties(typeof(WithRequiredParameter)));
+        Assert.Empty(NewRequiredEntries(deployed, properties));
     }
 
     [Fact]
@@ -39,7 +75,10 @@ public class CompatibilityTests
             .Where(property => property?.PropertyType == typeof(FileDescriptor))
             .Select(property => (FileDescriptor)property!.GetValue(null)!);
 
-        AssertCompatible("grpc.baseline", files.SelectMany(DescribeFile));
+        AssertNoProblems(
+            "grpc.baseline",
+            MissingEntries(ReadBaseline("grpc.baseline"), files.SelectMany(DescribeFile))
+        );
     }
 
     [Theory]
@@ -65,26 +104,61 @@ public class CompatibilityTests
         Assert.Empty(MissingEntries([deployed], [deployed, "field flight.Request.extra 2 String Optional - -"]));
     }
 
-    private static void AssertCompatible(string baseline, IEnumerable<string> current)
-    {
-        var deployed = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, baseline));
-        var missing = MissingEntries(deployed, current);
+    private static string[] ReadBaseline(string baseline) =>
+        File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, baseline));
 
-        Assert.True(missing.Length == 0, $"Incompatible entries in {baseline}:\n{string.Join('\n', missing)}");
+    private static void AssertNoProblems(string baseline, IEnumerable<string> entries)
+    {
+        var problems = entries.ToArray();
+        Assert.True(problems.Length == 0, $"Incompatible entries in {baseline}:\n{string.Join('\n', problems)}");
     }
 
     private static string[] MissingEntries(IEnumerable<string> baseline, IEnumerable<string> current) =>
         baseline.Except(current, StringComparer.Ordinal).ToArray();
 
-    private static IEnumerable<string> DescribeMessageProperties(Type type) =>
+    private static IEnumerable<string> NewRequiredEntries(
+        IEnumerable<string> deployed,
+        IEnumerable<MessageProperty> properties
+    )
+    {
+        var baseline = deployed.ToHashSet(StringComparer.Ordinal);
+        return properties
+            .Where(property => property.IsRequired && baseline.Contains($"event {property.EventName}"))
+            .Select(property => property.RequiredEntry)
+            .Where(entry => !baseline.Contains(entry));
+    }
+
+    private static IEnumerable<MessageProperty> DescribeMessageProperties(Type type) =>
         OutboxJson
             .GetTypeInfo(type)
             .Properties.Where(property =>
                 property.Get is not null && (property.Set is not null || property.AssociatedParameter is not null)
             )
-            .Select(property => $"property {type.FullName}.{property.Name} {property.PropertyType.FullName}");
+            .Select(property => new MessageProperty(
+                type.FullName!,
+                property.Name,
+                property.PropertyType,
+                property.IsRequired || property.AssociatedParameter is { HasDefaultValue: false, IsNullable: false }
+            ));
+
+    private sealed record MessageProperty(string EventName, string Name, Type Type, bool IsRequired)
+    {
+        public string Entry => $"property {EventName}.{Name} {Type.FullName}";
+        public string RequiredEntry => $"required {EventName}.{Name} {Type.FullName}";
+    }
 
     private sealed record CaseChangedUserCreated(string passportNumber);
+
+    private sealed record WithJsonRequired(string Name, [property: JsonRequired] string? PassportNumber = null);
+
+    private sealed record WithRequiredProperty(string Name)
+    {
+        public required string PassportNumber { get; init; }
+    }
+
+    private sealed record WithRequiredParameter(string Name, string PassportNumber);
+
+    private sealed record WithOptionalParameter(string Name, string PassportNumber = "");
 
     private static IEnumerable<string> DescribeFile(FileDescriptor file) =>
         file
