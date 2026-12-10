@@ -188,6 +188,7 @@ services:
       ReverseProxy__Routes__standalone-readiness__Match__Path: /health/ready
       ReverseProxy__Routes__standalone-readiness__ClusterId: booking-host
       ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy: anonymous
+      ReverseProxy__Routes__standalone-readiness__CorsPolicy: gateway-cors
       ReverseProxy__Routes__identity-oidc__ClusterId: identity-service
       ReverseProxy__Routes__identity-discovery__ClusterId: identity-service
       ReverseProxy__Routes__identity-api__ClusterId: identity-service
