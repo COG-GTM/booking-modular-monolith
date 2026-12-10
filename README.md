@@ -240,7 +240,10 @@ docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml 
 bash scripts/smoke-compose-booking.sh
 ```
 
-Use `http://localhost:5100` for OIDC discovery, tokens and module APIs. Each host also has a
+Use `http://localhost:5100` for OIDC discovery, tokens and module APIs. The gateway serves
+`/gateway/health` and routes `/health/ready` to Booking's readiness check, which includes
+Flight and Passenger gRPC. There is no standalone landing page at `/`.
+Each host also has a
 loopback-only HTTP port for diagnostics: Passenger 5200, Flight 5202, Identity 5204 and Booking 5205.
 Booking calls Flight and Passenger on their Compose-internal gRPC ports, 5203 and 5201, respectively.
 The smoke script requires `curl`, `jq`, the default seeded Identity demo account and a seat on the
@@ -250,7 +253,9 @@ Build any image independently by appending `build <service>` to the same two-fil
 The service names are `booking_gateway`, `identity-service`, `flight-service`, `passenger-service`
 and `booking-host`. If Docker Hub rate-limits pulls, the overlay accepts `POSTGRES_IMAGE`,
 `MONGO_IMAGE`, `RABBITMQ_IMAGE`, `REDIS_IMAGE` and `EVENTSTORE_IMAGE` overrides.
-Set `CADVISOR_HOST_PORT` if the default cAdvisor port (8080) is already in use.
+cAdvisor is optional in the standalone project because it requires `/dev/kmsg`. To enable it
+on a supported host, add `--profile cadvisor` before `up`. Set `CADVISOR_HOST_PORT` if its
+default port (8080) is already in use.
 
 Stop the standalone project with `down` using the same two files before switching back to the
 monolith or the infrastructure-only project: their infrastructure ports overlap. Do not combine

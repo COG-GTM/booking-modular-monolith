@@ -26,6 +26,9 @@ x-host: &host
   healthcheck: *http-health
 
 services:
+  cadvisor:
+    profiles: [cadvisor]
+
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:16}
     volumes:
@@ -182,6 +185,9 @@ services:
       <<: [*jwt, *telemetry]
       HEALTH_PORT: "80"
       HEALTH_PATH: /gateway/health
+      ReverseProxy__Routes__standalone-readiness__Match__Path: /health/ready
+      ReverseProxy__Routes__standalone-readiness__ClusterId: booking-host
+      ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy: anonymous
       ReverseProxy__Routes__identity-oidc__ClusterId: identity-service
       ReverseProxy__Routes__identity-discovery__ClusterId: identity-service
       ReverseProxy__Routes__identity-api__ClusterId: identity-service
