@@ -18,6 +18,7 @@ services:
       ReverseProxy__Clusters__booking-host__Destinations__primary__Address: http://booking-host:8080
 
   booking-host:
+    restart: unless-stopped
     build:
       context: ../../
       dockerfile: src/Modules/Booking/Host/Dockerfile
