@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using System.Text.Json;
 using Ardalis.GuardClauses;
 using BuildingBlocks.Core.Event;
@@ -184,6 +185,8 @@ public class PersistMessageProcessor : IPersistMessageProcessor
         return true;
     }
 
+    protected virtual Assembly? AllowedInternalCommandAssembly => null;
+
     private async Task<bool> ProcessInternalAsync(PersistMessage message, CancellationToken cancellationToken)
     {
         var messageEnvelope = JsonSerializer.Deserialize<MessageEnvelope>(message.Data);
@@ -191,10 +194,22 @@ public class PersistMessageProcessor : IPersistMessageProcessor
         if (messageEnvelope is null || messageEnvelope.Message is null)
             return false;
 
-        var data = JsonSerializer.Deserialize(
-            messageEnvelope.Message.ToString() ?? string.Empty,
-            TypeProvider.GetFirstMatchingTypeFromCurrentDomainAssembly(message.DataType) ?? typeof(object)
-        );
+        var resolvedType = TypeProvider.GetFirstMatchingTypeFromCurrentDomainAssembly(message.DataType);
+        if (resolvedType is null)
+            return false;
+
+        if (AllowedInternalCommandAssembly is not null && resolvedType.Assembly != AllowedInternalCommandAssembly)
+        {
+            _logger.LogWarning(
+                "Rejected cross-module internal command {DataType} (id: {MessageID}) in store scoped to assembly {AllowedAssembly}.",
+                message.DataType,
+                message.Id,
+                AllowedInternalCommandAssembly.GetName().Name
+            );
+            return false;
+        }
+
+        var data = JsonSerializer.Deserialize(messageEnvelope.Message.ToString() ?? string.Empty, resolvedType);
 
         if (data is not IInternalCommand internalCommand)
             return false;
@@ -262,4 +277,7 @@ public class PersistMessageProcessor<TModule>(
     IPublishEndpoint publishEndpoint
 )
     : PersistMessageProcessor(logger, mediator, persistMessageDbContext, publishEndpoint),
-        IPersistMessageProcessor<TModule> { }
+        IPersistMessageProcessor<TModule>
+{
+    protected override Assembly? AllowedInternalCommandAssembly => typeof(TModule).Assembly;
+}
