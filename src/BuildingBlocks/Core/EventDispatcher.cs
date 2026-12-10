@@ -138,8 +138,8 @@ public class EventDispatcher(
 }
 
 internal sealed class EventDispatcher<TModule>(
-    IEventMapper eventMapper,
+    IEnumerable<IEventMapper> eventMappers,
     ILogger<EventDispatcher<TModule>> logger,
     IEventDelivery<TModule>? eventDelivery,
     IEventHeaders? eventHeaders
-) : EventDispatcher([eventMapper], logger, eventDelivery, eventHeaders), IEventDispatcher<TModule> { }
+) : EventDispatcher(eventMappers, logger, eventDelivery, eventHeaders), IEventDispatcher<TModule> { }

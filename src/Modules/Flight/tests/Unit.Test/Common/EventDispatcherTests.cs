@@ -82,8 +82,10 @@ public class EventDispatcherTests
         Assert.Empty(moduleDelivery.Published);
     }
 
-    [Fact]
-    public async Task UntypedDispatcherUsesOneModuleDeliveryForBothModuleMappers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DispatcherUsesOneModuleDeliveryForBothModuleMappers(bool typed)
     {
         var delivery = new RecordingDelivery();
         var services = new ServiceCollection();
@@ -94,7 +96,9 @@ public class EventDispatcherTests
 
         using var provider = services.BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
-        var dispatcher = scope.ServiceProvider.GetRequiredService<IEventDispatcher>();
+        var dispatcher = typed
+            ? scope.ServiceProvider.GetRequiredService<IEventDispatcher<ModuleMapper>>()
+            : scope.ServiceProvider.GetRequiredService<IEventDispatcher>();
 
         await dispatcher.SendAsync<IDomainEvent>([new DomainEvent(12), new SecondDomainEvent(24)], typeof(FollowUpCommand));
         await dispatcher.SendAsync(new IntegrationEvent(42));

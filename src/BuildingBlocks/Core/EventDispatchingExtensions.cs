@@ -30,7 +30,9 @@ public static class EventDispatchingExtensions
     {
         services.TryAddScoped<TEventMapper>();
         services.TryAddScoped<IEventDispatcher<TModule>>(sp => new EventDispatcher<TModule>(
-            sp.GetRequiredService<TEventMapper>(),
+            sp.GetServices<IModuleDispatchRegistration>()
+                .Where(registration => registration.ModuleType == typeof(TModule))
+                .Select(registration => registration.GetMapper(sp)),
             sp.GetRequiredService<ILogger<EventDispatcher<TModule>>>(),
             sp.GetService<IEventDelivery<TModule>>(),
             sp.GetService<IEventHeaders>()
