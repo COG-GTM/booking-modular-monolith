@@ -441,9 +441,12 @@ services:
       Jwt__MetadataAddress: http://booking-modular-monolith/.well-known/openid-configuration
       Modules__Flight__BackgroundProcessingEnabled: ${FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED:-false}
     depends_on:
-      - postgres
-      - mongo
-      - rabbitmq
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5202 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r line <&3 && [[ \"$$line\" == \"HTTP/1.1 200 \"* ]]'"]
       interval: 10s
