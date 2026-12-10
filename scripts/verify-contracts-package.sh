@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root/src/Contracts/Booking.Contracts.Messages"
 project=Booking.Contracts.Messages.csproj
-IFS= read -r version < <(dotnet msbuild "$project" -nologo -getProperty:Version)
-IFS= read -r framework < <(dotnet msbuild "$project" -nologo -getProperty:TargetFramework)
+version="$(dotnet msbuild "$project" -nologo -getProperty:Version | tail -n 1)"
+framework="$(dotnet msbuild "$project" -nologo -getProperty:TargetFramework | tail -n 1)"
 package="$root/nuget-feed/Booking.Contracts.Messages.$version.nupkg"
 assembly=Booking.Contracts.Messages.dll
 
