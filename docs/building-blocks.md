@@ -18,7 +18,7 @@ focused references; it does not include test tooling.
 | Web | ASP.NET Core endpoint, versioning, configuration and HTTP event header helpers | Core |
 | Validation | FluentValidation and MediatR validation | Core, Exception |
 | ProblemDetails | HTTP error responses; host can supply infrastructure-specific status mappings | Exception |
-| HealthCheck | Liveness, UI and checks for configured dependency endpoints; no persistence libraries | Web |
+| HealthCheck | Liveness, UI and checks for configured dependency endpoints | Web |
 | OpenTelemetryCollector | Traces, metrics and log exporters | Core, Web |
 | TestBase | Test host, Testcontainers and database fixtures | Jwt, Mongo, PersistMessageProcessor |
 | Exception | Shared exceptions and gRPC error interceptor | — |
@@ -28,7 +28,7 @@ focused references; it does not include test tooling.
 | OpenApi | ASP.NET OpenAPI, Swagger UI and Scalar | — |
 | Polly | Resilience policies | — |
 
-`BuildingBlocks.HealthCheck` brings in the MongoDB, PostgreSQL, EventStoreDB, and RabbitMQ health-check providers.
+`BuildingBlocks.HealthCheck` brings in the MongoDB, PostgreSQL, EventStoreDB, and RabbitMQ health-check providers, plus EF Core through the HealthChecks UI in-memory storage package, even when the dashboard is disabled.
 
 [`Booking.csproj`](../src/Modules/Booking/src/Booking.csproj) is an example that builds with Mongo
 and EventStoreDB but without EF Core, the SQL-backed outbox, or TestBase. `Core` uses MediatR,
