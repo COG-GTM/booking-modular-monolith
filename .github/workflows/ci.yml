@@ -48,8 +48,8 @@ jobs:
         if: success()
         id: build-test-identity-step
         with:
-          project-path: 'src/Modules/Identity/src/'
-          tests-path: 'src/Modules/Identity/tests/'
+          project-path: 'src/Modules/Identity/Host/'
+          tests-path: 'src/Modules/Identity/tests/Integration.Test/'
           # wildcard search for files with the ".cobertura.xml" extension in all subdirectories of the current directory
           # https://www.jamescroft.co.uk/combining-multiple-code-coverage-results-in-azure-devops/
           # https://stackoverflow.com/questions/53255065/dotnet-unit-test-with-coverlet-how-to-get-coverage-for-entire-solution-and-not
@@ -57,6 +57,9 @@ jobs:
           reports-output-path: ${{ github.workspace }}/output/test-results
           service-name: 'Identity'
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Test Identity Host
+        run: dotnet test src/Modules/Identity/tests/Identity.Host.Test/Identity.Host.Test.csproj -c Release --no-restore
 
       - name: Build and Test Passenger Microservice
         uses: ./.github/actions/build-test
