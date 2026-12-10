@@ -25,7 +25,7 @@ services:
   #  postgres
   #######################################################
   postgres:
-    image: postgres:latest
+    image: postgres:16
     container_name: postgres
     restart: unless-stopped
     ports:
@@ -40,7 +40,8 @@ services:
       - "-c"
       - "max_prepared_transactions=10"
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - postgres-data:/var/lib/postgresql/data
+      - ./../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     networks:
       - booking
 
@@ -230,7 +231,7 @@ services:
   # https://github.com/grafana/tempo/tree/main/example/docker-compose
   #######################################################     
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.2
     container_name: tempo
     restart: unless-stopped
     command: [ "-config.file=/etc/tempo.yaml" ]
@@ -354,10 +355,10 @@ services:
       - ASPNETCORE_HTTP_PORT=3001
       - ASPNETCORE_Kestrel__Certificates__Default__Password=password
       - ASPNETCORE_Kestrel__Certificates__Default__Path=/https/aspnetapp.pfx
-      - PostgresOptions__ConnectionString__Flight=Server=postgres;Port=5432;Database=flight_modular_monolith;User Id=postgres;Password=postgres;Include Error Detail=true
-      - PostgresOptions__ConnectionString__Identity=Server=postgres;Port=5432;Database=identity_modular_monolith;User Id=postgres;Password=postgres;Include Error Detail=true
-      - PostgresOptions__ConnectionString__Passenger=Server=postgres;Port=5432;Database=passenger_modular_monolith;User Id=postgres;Password=postgres;Include Error Detail=true
-      - PersistMessageOptions__ConnectionString=Server=postgres;Port=5432;Database=persist_message;User Id=postgres;Password=postgres;Include Error Detail=true
+      - PostgresOptions__ConnectionStrings__Flight=Server=postgres;Port=5432;Database=flight_modular_monolith;User Id=flight_user;Password=flight_pass;Include Error Detail=true
+      - PostgresOptions__ConnectionStrings__Identity=Server=postgres;Port=5432;Database=identity_modular_monolith;User Id=identity_user;Password=identity_pass;Include Error Detail=true
+      - PostgresOptions__ConnectionStrings__Passenger=Server=postgres;Port=5432;Database=passenger_modular_monolith;User Id=passenger_user;Password=passenger_pass;Include Error Detail=true
+      - PersistMessageOptions__ConnectionStrings__Booking=Server=postgres;Port=5432;Database=booking_persist_message;User Id=booking_user;Password=booking_pass;Include Error Detail=true
       - MongoOptions__ConnectionString=mongodb://mongo:27017
       - EventStoreOptions__ConnectionString=esdb://eventstore:2113?tls=false
       - RabbitMqOptions__HostName=rabbitmq
