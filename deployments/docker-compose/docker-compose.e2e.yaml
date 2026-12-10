@@ -1,0 +1,168 @@
+x-host: &host
+  environment: &host-env
+    Jwt__Authority: http://localhost:${E2E_GATEWAY_PORT:-5510}
+    Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+    MassTransitOptions__Transport: RabbitMq
+    ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+    RabbitMqOptions__HostName: rabbitmq
+    PersistMessageOptions__Interval: 1
+    ObservabilityOptions__UseOTLPExporter: "false"
+    ObservabilityOptions__UseAspireOTLPExporter: "false"
+    Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+  depends_on: &host-dependencies
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+
+x-http-health: &http-health
+  interval: 3s
+  timeout: 3s
+  retries: 60
+
+services:
+  postgres:
+    image: ${E2E_POSTGRES_IMAGE:-postgres:16}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+      - ../configs/postgres/init-booking-host.sql:/docker-entrypoint-initdb.d/02-booking.sql:ro
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+
+  mongo:
+    image: ${E2E_MONGO_IMAGE:-mongo:7}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+
+  rabbitmq:
+    image: ${E2E_RABBITMQ_IMAGE:-rabbitmq:3.13-management}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+
+  eventstore:
+    image: ${E2E_EVENTSTORE_IMAGE:-eventstore/eventstore:latest}
+    environment:
+      EVENTSTORE_CLUSTER_SIZE: 1
+      EVENTSTORE_INSECURE: "true"
+    volumes:
+      - eventstore-data:/var/lib/eventstore
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/2113 && printf \"GET /health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 2* ]]'"]
+
+  identity:
+    <<: *host
+    build:
+      context: ../..
+      dockerfile: src/Modules/Identity/Dockerfile
+    environment:
+      <<: *host-env
+      PostgresOptions__ConnectionStrings__Identity: Host=postgres;Database=identity_service;Username=identity_service_user;Password=identity_service_pass
+      AuthOptions__IssuerUri: http://localhost:${E2E_GATEWAY_PORT:-5510}
+      AuthOptions__SeedDemoUsers: "true"
+      Modules__Identity__BackgroundProcessingEnabled: "true"
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  flight:
+    <<: *host
+    build:
+      context: ../..
+      dockerfile: src/Modules/Flight/Dockerfile
+    environment:
+      <<: *host-env
+      PostgresOptions__ConnectionStrings__Flight: Host=postgres;Database=flight_service;Username=flight_service_user;Password=flight_service_pass
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      Modules__Flight__BackgroundProcessingEnabled: "true"
+    depends_on:
+      <<: *host-dependencies
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5202 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  passenger:
+    <<: *host
+    build:
+      context: ../..
+      dockerfile: src/Modules/Passenger/Host/Dockerfile
+    environment:
+      <<: *host-env
+      PostgresOptions__ConnectionStrings__Passenger: Host=postgres;Database=passenger_service;Username=passenger_service_user;Password=passenger_service_pass
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      Modules__Passenger__BackgroundProcessingEnabled: "true"
+    depends_on:
+      <<: *host-dependencies
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5200 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  booking:
+    <<: *host
+    build:
+      context: ../..
+      dockerfile: src/Modules/Booking/Host/Dockerfile
+    environment:
+      <<: *host-env
+      ConnectionStrings__booking-persist-message: Host=postgres;Database=booking_host_outbox;Username=booking_host_user;Password=booking_host_pass
+      ConnectionStrings__mongo: mongodb://mongo:27017
+      EventStoreOptions__ConnectionString: esdb://eventstore:2113?tls=false
+      Grpc__FlightAddress: http://flight:5203
+      Grpc__PassengerAddress: http://passenger:5201
+      Modules__Booking__BackgroundProcessingEnabled: "true"
+    depends_on:
+      <<: *host-dependencies
+      mongo:
+        condition: service_healthy
+      eventstore:
+        condition: service_healthy
+      flight:
+        condition: service_healthy
+      passenger:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: src/Gateway/Dockerfile
+    environment:
+      <<: *host-env
+      ReverseProxy__Routes__identity-oidc__ClusterId: identity
+      ReverseProxy__Routes__identity-discovery__ClusterId: identity
+      ReverseProxy__Routes__identity-api__ClusterId: identity
+      ReverseProxy__Routes__flight-api__ClusterId: flight
+      ReverseProxy__Routes__passenger-api__ClusterId: passenger
+      ReverseProxy__Routes__booking-api__ClusterId: booking
+      ReverseProxy__Clusters__identity__Destinations__primary__Address: http://identity:8080
+      ReverseProxy__Clusters__flight__Destinations__primary__Address: http://flight:5202
+      ReverseProxy__Clusters__passenger__Destinations__primary__Address: http://passenger:5200
+      ReverseProxy__Clusters__booking__Destinations__primary__Address: http://booking:8080
+    ports:
+      - "127.0.0.1:${E2E_GATEWAY_PORT:-5510}:80"
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf \"GET /gateway/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+volumes:
+  postgres-data:
+  mongo-data:
+  rabbitmq-data:
+  eventstore-data:
