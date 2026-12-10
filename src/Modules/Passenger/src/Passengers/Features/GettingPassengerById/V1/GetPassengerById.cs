@@ -3,7 +3,7 @@ namespace Passenger.Passengers.Features.GettingPassengerById.V1;
 using Ardalis.GuardClauses;
 using BuildingBlocks.Core.CQRS;
 using BuildingBlocks.Web;
-using Duende.IdentityServer.EntityFramework.Entities;
+using BuildingBlocks.Constants;
 using FluentValidation;
 using Mapster;
 using MapsterMapper;
@@ -36,7 +36,7 @@ public class GetPassengerByIdEndpoint : IMinimalEndpoint
 
                     return Results.Ok(response);
                 })
-            .RequireAuthorization(nameof(ApiScope))
+            .RequireAuthorization(IdentityConstant.ApiScopePolicy)
             .WithName("GetPassengerById")
             .WithApiVersionSet(builder.NewApiVersionSet("Passenger").Build())
             .Produces<GetPassengerByIdResponseDto>()

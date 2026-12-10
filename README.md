@@ -132,6 +132,8 @@
 
 The monolith remains the current deployment. See the [proposed target architecture and migration diagrams](docs/architecture/target-architecture.md), [target-state diagram (SVG)](assets/booking-microservices-target.svg), and [architecture decision records](docs/adr/README.md) for the phased extraction of Identity, Flight, Passenger and Booking.
 
+See [Shared BuildingBlocks packages](docs/building-blocks.md) to select and pack the shared libraries for a service.
+
 
 ## Structure of Project
 

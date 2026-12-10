@@ -1,0 +1,71 @@
+# Shared BuildingBlocks packages
+
+Each project under [`src/BuildingBlocks`](../src/BuildingBlocks) targets .NET 10 and produces its own
+`BuildingBlocks.<name>` NuGet package. Reference just the pieces the service uses. The root
+`BuildingBlocks.csproj` is a non-packable compatibility project for monolith code still migrating to
+focused references; it does not include test tooling.
+
+| Package suffix | Purpose | Direct shared project dependencies |
+| --- | --- | --- |
+| Core | CQRS, event contracts and dispatch, aggregate bases, paging | — |
+| Contracts | Existing integration event DTOs | Core |
+| EFCore | Relational contexts, seeding and PostgreSQL integration | Core, Web |
+| Mongo | MongoDB contexts and repositories | Core, Web |
+| EventStoreDB | Streams, projections, subscriptions and checkpoints | Core, Exception, Web |
+| MassTransit | In-memory/RabbitMQ transport and consumer registration | Exception, Web |
+| PersistMessageProcessor | PostgreSQL outbox/inbox, delivery adapter, outbox-aware EF behavior and consume filter | EFCore, Polly |
+| Jwt | JWT bearer setup, shared policy names and token forwarding | Web |
+| Web | ASP.NET Core endpoint, versioning, configuration and HTTP event header helpers | Core |
+| Validation | FluentValidation and MediatR validation | Core, Exception |
+| ProblemDetails | HTTP error responses; host can supply infrastructure-specific status mappings | Exception |
+| HealthCheck | Liveness, UI and checks for configured dependency endpoints; no persistence libraries | Web |
+| OpenTelemetryCollector | Traces, metrics and log exporters | Core, Web |
+| TestBase | Test host, Testcontainers and database fixtures | Jwt, Mongo, PersistMessageProcessor |
+| Exception | Shared exceptions and gRPC error interceptor | — |
+| Caching | MediatR caching behaviors | Core |
+| Logging | MediatR logging behavior | Core |
+| Mapster | Mapster registration | — |
+| OpenApi | ASP.NET OpenAPI, Swagger UI and Scalar | — |
+| Polly | Resilience policies | — |
+
+[`Booking.csproj`](../src/Modules/Booking/src/Booking.csproj) is an example that builds with Mongo
+and EventStoreDB but without EF Core, the SQL-backed outbox, or TestBase. `Core` uses MediatR,
+MassTransit abstractions (for existing message IDs and topology metadata), Google.Protobuf and Sieve;
+it does not depend on RabbitMQ, ASP.NET Core, or a database.
+
+## Composing event dispatch
+
+Register each module's mapper as a scoped `IEventMapper`. `AddEventDispatching()` consumes the
+registered collection and uses the first mapper that matches; a host can register one module or none.
+For HTTP dispatch, use `AddHttpEventDispatching()` to add the existing correlation and user headers.
+`AddPersistMessageProcessor()` supplies the monolith's PostgreSQL `IEventDelivery`. Other hosts can
+register a scoped `IEventDelivery` without depending on the processor. Unmapped events need no delivery
+registration, but trying to publish or schedule a mapped message without one throws rather than
+silently discarding it.
+
+## Pack and use a local feed
+
+From the repository root:
+
+```sh
+bash scripts/pack-building-blocks.sh
+# Optional: build all packages at a different SemVer.
+bash scripts/pack-building-blocks.sh 1.0.0-preview.2
+```
+
+The default version is `1.0.0-preview.1`. All packages from one run use the same version; a change
+intended for reuse should get a fresh version so NuGet does not serve an older cached package.
+Add package references in the consuming project, then restore using the absolute path to the local feed
+and your configured upstream source for third-party packages, for example:
+
+```xml
+<PackageReference Include="BuildingBlocks.Core" Version="1.0.0-preview.1" />
+<PackageReference Include="BuildingBlocks.Mongo" Version="1.0.0-preview.1" />
+```
+
+```sh
+dotnet restore path/to/Service.csproj \
+  --source /absolute/path/to/booking-modular-monolith/artifacts/packages \
+  --source https://api.nuget.org/v3/index.json
+dotnet build path/to/Service.csproj --no-restore
+```

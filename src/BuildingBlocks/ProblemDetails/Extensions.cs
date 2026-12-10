@@ -6,13 +6,14 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 public static class Extensions
 {
-    public static WebApplication UseCustomProblemDetails(this WebApplication app)
+    public static WebApplication UseCustomProblemDetails(
+        this WebApplication app,
+        Func<System.Exception, int?>? mapExceptionStatus = null)
     {
         app.UseStatusCodePages(statusCodeHandlerApp =>
         {
@@ -80,12 +81,6 @@ public static class Extensions
                                 exceptionType.GetType().Name,
                                 context.Response.StatusCode = StatusCodes.Status400BadRequest
                             ),
-                            DbUpdateConcurrencyException =>
-                            (
-                                exceptionType.Message,
-                                exceptionType.GetType().Name,
-                                context.Response.StatusCode = StatusCodes.Status409Conflict
-                            ),
                             RpcException =>
                             (
                                 exceptionType.Message,
@@ -96,7 +91,8 @@ public static class Extensions
                             (
                                 exceptionType.Message,
                                 exceptionType.GetType().Name,
-                                context.Response.StatusCode = StatusCodes.Status500InternalServerError
+                                context.Response.StatusCode = mapExceptionStatus?.Invoke(exceptionType)
+                                    ?? StatusCodes.Status500InternalServerError
                             )
                         };
 

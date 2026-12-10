@@ -7,8 +7,8 @@ COPY .editorconfig .
 COPY global.json .
 COPY Directory.Build.props .
 
-# Copy project files first (better Docker layer caching)
-COPY src/BuildingBlocks/BuildingBlocks.csproj src/BuildingBlocks/
+# Copy shared projects and module project files for restore.
+COPY src/BuildingBlocks/ src/BuildingBlocks/
 COPY src/Modules/Booking/src/Booking.csproj src/Modules/Booking/src/
 COPY src/Modules/Flight/src/Flight.csproj src/Modules/Flight/src/
 COPY src/Modules/Identity/src/Identity.csproj src/Modules/Identity/src/
@@ -19,7 +19,7 @@ COPY src/Aspire/src/ServiceDefaults/ServiceDefaults.csproj src/Aspire/src/Servic
 # Restore packages
 RUN dotnet restore src/Api/src/Api.csproj
 
-# Copy everything else
+# Copy module and host sources.
 COPY src ./src
 
 # Build

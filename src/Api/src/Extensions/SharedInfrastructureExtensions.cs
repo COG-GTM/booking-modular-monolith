@@ -1,5 +1,3 @@
-using Booking;
-using BuildingBlocks.Core;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
@@ -8,10 +6,8 @@ using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Figgle.Fonts;
-using Flight;
-using Identity;
 using Microsoft.AspNetCore.Mvc;
-using Passenger;
+using Microsoft.EntityFrameworkCore;
 
 namespace Api.Extensions;
 
@@ -33,8 +29,7 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddControllers();
         builder.Services.AddAspnetOpenApi();
         builder.Services.AddCustomVersioning();
-        builder.Services.AddHttpContextAccessor();
-        builder.Services.AddScoped<IEventDispatcher, EventDispatcher>();
+        builder.Services.AddHttpEventDispatching();
 
         builder.Services.AddCustomMassTransit(
             builder.Environment,
@@ -55,19 +50,6 @@ public static class SharedInfrastructureExtensions
         });
         builder.Services.AddProblemDetails();
 
-        builder.Services.AddScoped<IEventMapper>(sp =>
-        {
-            var mappers = new IEventMapper[]
-            {
-                sp.GetRequiredService<FlightEventMapper>(),
-                sp.GetRequiredService<IdentityEventMapper>(),
-                sp.GetRequiredService<PassengerEventMapper>(),
-                sp.GetRequiredService<BookingEventMapper>(),
-            };
-
-            return new CompositeEventMapper(mappers);
-        });
-
         return builder;
     }
 
@@ -77,7 +59,8 @@ public static class SharedInfrastructureExtensions
 
         app.UseServiceDefaults();
 
-        app.UseCustomProblemDetails();
+        app.UseCustomProblemDetails(error =>
+            error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null);
 
         app.UseCorrelationId();
 

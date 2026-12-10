@@ -1,5 +1,4 @@
 using BuildingBlocks.Constants;
-using Duende.IdentityServer.EntityFramework.Entities;
 
 namespace Identity.Identity.Features.RegisteringNewUser.V1;
 
@@ -50,7 +49,7 @@ public class RegisterNewUserEndpoint : IMinimalEndpoint
 
                 return Results.Ok(response);
             })
-            .RequireAuthorization(nameof(ApiScope))
+            .RequireAuthorization(IdentityConstant.ApiScopePolicy)
             .WithName("RegisterUser")
             .WithApiVersionSet(builder.NewApiVersionSet("Identity").Build())
             .Produces<RegisterNewUserResponseDto>()
