@@ -200,6 +200,7 @@ public static class Extensions
         path.StartsWithSegments(HealthEndpointPath, StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments(AlivenessEndpointPath, StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments(MetricsEndpointPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/grpc.health.v1.Health", StringComparison.OrdinalIgnoreCase)
         || path.Equals(new PathString("/gateway/health"), StringComparison.OrdinalIgnoreCase);
 
     private static void AddTracingExporter(ObservabilityOptions observabilityOptions, TracerProviderBuilder tracing)

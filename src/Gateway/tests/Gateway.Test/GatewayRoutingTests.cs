@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Gateway.Test.Infrastructure;
 using MassTransit.Logging;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
@@ -223,6 +225,33 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task grpc_health_requests_are_not_exported_as_server_spans()
+    {
+        var processor = new ServerSpanProcessor();
+        await using var gateway = _gateway.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(processor))
+            )
+        );
+        using var client = gateway.CreateClient();
+
+        var probeTrace = ActivityTraceId.CreateRandom();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/grpc.health.v1.Health/Check");
+        request.Headers.Add("traceparent", $"00-{probeTrace}-{ActivitySpanId.CreateRandom()}-01");
+        using var probe = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.NotFound, probe.StatusCode);
+
+        var ordinaryTrace = ActivityTraceId.CreateRandom();
+        using var ordinaryRequest = new HttpRequestMessage(HttpMethod.Get, "/");
+        ordinaryRequest.Headers.Add("traceparent", $"00-{ordinaryTrace}-{ActivitySpanId.CreateRandom()}-01");
+        using var ordinaryResponse = await client.SendAsync(ordinaryRequest);
+        Assert.Equal(HttpStatusCode.OK, ordinaryResponse.StatusCode);
+
+        Assert.DoesNotContain(probeTrace, processor.Traces);
+        Assert.Contains(ordinaryTrace, processor.Traces);
+    }
+
+    [Fact]
     public void gateway_uses_named_telemetry_resources_and_listens_to_messaging()
     {
         var resource = _gateway.Services.GetRequiredService<TracerProvider>().GetResource().Attributes.ToDictionary();
@@ -232,6 +261,17 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
         Assert.Equal("test", resource["deployment.environment.name"]);
         Assert.NotEqual("unknown", resource["service.version"]);
         Assert.True(source.HasListeners());
+    }
+
+    private sealed class ServerSpanProcessor : BaseProcessor<Activity>
+    {
+        public ConcurrentQueue<ActivityTraceId> Traces { get; } = new();
+
+        public override void OnEnd(Activity activity)
+        {
+            if (activity.Kind == ActivityKind.Server)
+                Traces.Enqueue(activity.TraceId);
+        }
     }
 
     private sealed record DownstreamResponse(string Downstream, string Path);
