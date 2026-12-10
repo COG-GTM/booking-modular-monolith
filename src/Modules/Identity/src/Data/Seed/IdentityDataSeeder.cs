@@ -8,6 +8,7 @@ using Identity.Identity.Constants;
 using Identity.Identity.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Identity.Data.Seed;
 
@@ -19,18 +20,21 @@ public class IdentityDataSeeder : IDataSeeder<IdentityContext>
     private readonly RoleManager<Role> _roleManager;
     private readonly IEventDispatcher<IdentityRoot> _eventDispatcher;
     private readonly IdentityContext _identityContext;
+    private readonly bool _seedDemoUsers;
 
     public IdentityDataSeeder(
         UserManager<User> userManager,
         RoleManager<Role> roleManager,
         IEventDispatcher<IdentityRoot> eventDispatcher,
-        IdentityContext identityContext
+        IdentityContext identityContext,
+        IConfiguration configuration
     )
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _eventDispatcher = eventDispatcher;
         _identityContext = identityContext;
+        _seedDemoUsers = configuration.GetValue("AuthOptions:SeedDemoUsers", true);
     }
 
     public async Task SeedAllAsync()
@@ -40,7 +44,10 @@ public class IdentityDataSeeder : IDataSeeder<IdentityContext>
         if (!pendingMigrations.Any())
         {
             await SeedRoles();
-            await SeedUsers();
+            if (_seedDemoUsers)
+            {
+                await SeedUsers();
+            }
         }
     }
 
