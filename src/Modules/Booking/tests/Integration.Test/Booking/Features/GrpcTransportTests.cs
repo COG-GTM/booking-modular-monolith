@@ -1,6 +1,7 @@
 using System.Net;
 using Booking.Extensions.Infrastructure;
 using BuildingBlocks.Exception;
+using BuildingBlocks.HealthCheck;
 using Flight;
 using Grpc.Core;
 using Grpc.Health.V1;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -20,6 +22,27 @@ namespace Integration.Test.Booking.Features;
 
 public class GrpcTransportTests
 {
+    [Fact]
+    public async Task Legacy_health_ignores_failed_readiness_checks_when_dependency_health_is_disabled()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.WebHost.UseTestServer();
+        builder.Configuration["HealthOptions:Enabled"] = "false";
+        builder.Services.AddCustomHealthCheck();
+        builder.Services.AddHealthChecks().AddCheck("upstream", () => HealthCheckResult.Unhealthy(), ["ready"]);
+
+        await using var app = builder.Build();
+        app.UseCustomHealthCheck();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        var health = app.Services.GetRequiredService<HealthCheckService>();
+        Assert.Equal(HealthStatus.Unhealthy, (await health.CheckHealthAsync()).Status);
+
+        using var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task Unknown_grpc_health_service_preserves_not_found_status()
     {

@@ -67,7 +67,9 @@ public static class GrpcClientExtensions
             options => options.PassengerAddress
         );
 
-        services.AddHealthChecks().AddCheck<GrpcUpstreamHealthCheck>("booking-grpc-upstreams", tags: ["booking-ready"]);
+        services
+            .AddHealthChecks()
+            .AddCheck<GrpcUpstreamHealthCheck>("booking-grpc-upstreams", tags: ["booking-ready", "ready"]);
 
         return services;
     }

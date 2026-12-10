@@ -34,7 +34,7 @@ public static class InfrastructureExtensions
             .AddNpgSql(
                 sp => sp.GetRequiredService<FlightDbContext>().Database.GetDbConnection().ConnectionString,
                 name: "flight-grpc-postgres",
-                tags: [grpcService],
+                tags: [grpcService, "ready"],
                 timeout: TimeSpan.FromSeconds(2)
             );
         builder.Services.AddGrpcHealthChecks(options =>

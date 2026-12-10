@@ -30,7 +30,7 @@ namespace BuildingBlocks.Mongo
             return checks.AddMongoDb(
                 sp => sp.GetRequiredKeyedService<IMongoDatabase>(name),
                 name: name,
-                tags: [service],
+                tags: [service, "ready"],
                 timeout: TimeSpan.FromSeconds(2)
             );
         }
