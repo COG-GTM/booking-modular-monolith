@@ -21,10 +21,11 @@ public static class IdentityServerExtensions
         if (!string.IsNullOrWhiteSpace(authOptions.DataProtectionKeysPath))
         {
             var keyDirectory = Directory.CreateDirectory(authOptions.DataProtectionKeysPath);
-            builder
-                .Services.AddDataProtection()
-                .PersistKeysToFileSystem(keyDirectory)
-                .SetApplicationName("Booking.Identity");
+            var dataProtection = builder.Services.AddDataProtection().PersistKeysToFileSystem(keyDirectory);
+            if (!string.IsNullOrWhiteSpace(authOptions.DataProtectionApplicationName))
+            {
+                dataProtection.SetApplicationName(authOptions.DataProtectionApplicationName);
+            }
         }
 
         builder

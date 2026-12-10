@@ -379,7 +379,8 @@ services:
       - Jwt__Authority=http://localhost:5100
       - Jwt__MetadataAddress=http://localhost/.well-known/openid-configuration
       - AuthOptions__SigningKeyPath=${MONOLITH_IDENTITY_SIGNING_KEY_PATH:-}
-      - AuthOptions__DataProtectionKeysPath=/identity-keys/DataProtection-Keys
+      - AuthOptions__DataProtectionKeysPath=${MONOLITH_IDENTITY_DATA_PROTECTION_KEYS_PATH:-}
+      - AuthOptions__DataProtectionApplicationName=${IDENTITY_DATA_PROTECTION_APPLICATION_NAME:-}
       - Modules__Identity__BackgroundProcessingEnabled=${MONOLITH_IDENTITY_BACKGROUND_PROCESSING_ENABLED:-true}
     depends_on:
       - rabbitmq
@@ -409,6 +410,7 @@ services:
       - AuthOptions__SeedDemoUsers=${IDENTITY_SERVICE_SEED_DEMO_USERS:-true}
       - AuthOptions__SigningKeyPath=/identity-keys/tempkey.jwk
       - AuthOptions__DataProtectionKeysPath=/identity-keys/DataProtection-Keys
+      - AuthOptions__DataProtectionApplicationName=${IDENTITY_DATA_PROTECTION_APPLICATION_NAME:-}
       - Modules__Identity__BackgroundProcessingEnabled=${IDENTITY_SERVICE_BACKGROUND_PROCESSING_ENABLED:-false}
       - ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint=http://otel-collector:4317
     depends_on:
