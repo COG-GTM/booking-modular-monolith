@@ -43,6 +43,12 @@ public class PersistMessageProcessor : IPersistMessageProcessor
         return SavePersistMessageAsync(messageEnvelope, MessageDeliveryType.Inbox, cancellationToken);
     }
 
+    public Task<Guid> AddReceivedMessageAsync<TMessageEnvelope>(TMessageEnvelope messageEnvelope, Guid messageId,
+        CancellationToken cancellationToken = default) where TMessageEnvelope : MessageEnvelope
+    {
+        return SavePersistMessageAsync(messageEnvelope, MessageDeliveryType.Inbox, cancellationToken, messageId);
+    }
+
     public async Task AddInternalMessageAsync<TCommand>(TCommand internalCommand,
         CancellationToken cancellationToken = default) where TCommand : class, IInternalCommand
     {
@@ -126,6 +132,9 @@ public class PersistMessageProcessor : IPersistMessageProcessor
                  x.MessageStatus == MessageStatus.InProgress,
             cancellationToken);
 
+        if (message is null)
+            return;
+
         await ChangeMessageStatusAsync(message, cancellationToken);
     }
 
@@ -144,8 +153,16 @@ public class PersistMessageProcessor : IPersistMessageProcessor
 
         await _publishEndpoint.Publish(data, context =>
         {
+            // The outbox row id is the broker MessageId, so a re-published row is deduplicated by consumer inboxes.
+            context.MessageId = message.Id;
+
             foreach (var header in messageEnvelope.Headers)
-                context.Headers.Set(header.Key, header.Value);
+            {
+                var value = ToHeaderValue(header.Value);
+
+                if (value is not null)
+                    context.Headers.Set(header.Key, value);
+            }
         }, cancellationToken);
 
         _logger.LogInformation(
@@ -179,15 +196,29 @@ public class PersistMessageProcessor : IPersistMessageProcessor
         return true;
     }
 
+    // Headers round-trip through JSON as JsonElement; brokers such as RabbitMQ only accept primitive header values.
+    private static string? ToHeaderValue(object? value) =>
+        value switch
+        {
+            null => null,
+            JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } => null,
+            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
+            JsonElement element => element.GetRawText(),
+            _ => value.ToString(),
+        };
+
     private async Task<Guid> SavePersistMessageAsync(
         MessageEnvelope messageEnvelope,
         MessageDeliveryType deliveryType,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? messageId = null)
     {
         Guard.Against.Null(messageEnvelope.Message, nameof(messageEnvelope.Message));
 
         Guid id;
-        if (messageEnvelope.Message is IEvent message)
+        if (messageId is { } explicitId)
+            id = explicitId;
+        else if (messageEnvelope.Message is IEvent message)
             id = message.EventId;
         else
             id = NewId.NextGuid();

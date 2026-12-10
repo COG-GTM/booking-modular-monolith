@@ -203,6 +203,23 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
         await TestHarness.Bus.Publish(message, cancellationToken);
     }
 
+    public async Task Publish<TMessage>(TMessage message, Guid messageId, CancellationToken cancellationToken = default)
+        where TMessage : class, IEvent
+    {
+        await TestHarness.Bus.Publish(message, context => context.MessageId = messageId, cancellationToken);
+    }
+
+    public ManagementClient CreateRabbitMqManagementClient()
+    {
+        return new ManagementClient(
+            RabbitMqTestContainer?.Hostname,
+            TestContainers.RabbitMqContainerConfiguration?.UserName,
+            TestContainers.RabbitMqContainerConfiguration?.Password,
+            RabbitMqTestContainer?.GetMappedPublicPort(TestContainers.RabbitMqContainerConfiguration.ApiPort)
+                ?? TestContainers.RabbitMqContainerConfiguration.ApiPort
+        );
+    }
+
     public async Task<bool> WaitForPublishing<TMessage>(CancellationToken cancellationToken = default)
         where TMessage : class, IEvent
     {
@@ -217,7 +234,7 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
     }
 
     // Ref: https://tech.energyhelpline.com/in-memory-testing-with-masstransit/
-    private async Task<bool> WaitUntilConditionMet(Func<Task<bool>> conditionToMet, int? timeoutSecond = null)
+    public async Task<bool> WaitUntilConditionMet(Func<Task<bool>> conditionToMet, int? timeoutSecond = null)
     {
         var time = timeoutSecond ?? Timeout;
 
@@ -274,6 +291,8 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
                 new("PostgresOptions:ConnectionString:Identity", PostgresTestcontainer.GetConnectionString()),
                 new("PostgresOptions:ConnectionString:Passenger", PostgresTestcontainer.GetConnectionString()),
                 new("PersistMessageOptions:ConnectionString", PostgresPersistTestContainer.GetConnectionString()),
+                new("MassTransitOptions:Transport", nameof(BuildingBlocks.MassTransit.TransportType.RabbitMq)),
+                new("PersistMessageOptions:Interval", "1"),
                 new("RabbitMqOptions:HostName", RabbitMqTestContainer.Hostname),
                 new("RabbitMqOptions:UserName", TestContainers.RabbitMqContainerConfiguration.UserName),
                 new("RabbitMqOptions:Password", TestContainers.RabbitMqContainerConfiguration.Password),
@@ -585,27 +604,11 @@ public class TestFixtureCore<TEntryPoint> : IAsyncLifetime
         }
     }
 
+    // Purge queued messages between tests but keep the topology: the bus stays connected for the whole fixture,
+    // so removing bindings would stop consumers from receiving in later tests.
     private async Task ResetRabbitMqAsync(CancellationToken cancellationToken = default)
     {
-        var port =
-            Fixture.RabbitMqTestContainer?.GetMappedPublicPort(TestContainers.RabbitMqContainerConfiguration.ApiPort)
-            ?? TestContainers.RabbitMqContainerConfiguration.ApiPort;
-
-        var managementClient = new ManagementClient(
-            Fixture.RabbitMqTestContainer?.Hostname,
-            TestContainers.RabbitMqContainerConfiguration?.UserName,
-            TestContainers.RabbitMqContainerConfiguration?.Password,
-            port
-        );
-
-        var bd = await managementClient.GetBindingsAsync(cancellationToken);
-
-        var bindings = bd.Where(x => !string.IsNullOrEmpty(x.Source) && !string.IsNullOrEmpty(x.Destination));
-
-        foreach (var binding in bindings)
-        {
-            await managementClient.DeleteBindingAsync(binding, cancellationToken);
-        }
+        using var managementClient = Fixture.CreateRabbitMqManagementClient();
 
         var queues = await managementClient.GetQueuesAsync(cancellationToken: cancellationToken);
 

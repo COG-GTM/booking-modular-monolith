@@ -1,6 +1,7 @@
-using System.Reflection;
+using BuildingBlocks.Core.Event;
 using BuildingBlocks.Web;
 using MassTransit;
+using MediatR;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,46 +13,73 @@ using Exception;
 
 public static class Extensions
 {
+    /// <summary>
+    /// Registers MassTransit with the transport selected by <c>MassTransitOptions:Transport</c>
+    /// (RabbitMq by default, InMemory for in-process tests).
+    /// </summary>
     public static IServiceCollection AddCustomMassTransit(
         this IServiceCollection services,
         IWebHostEnvironment env,
+        IConfiguration configuration,
+        params MessagingModule[] modules
+    )
+    {
+        var transportType = configuration
+            .GetSection(nameof(MassTransitOptions))
+            .Get<MassTransitOptions>()?.Transport ?? TransportType.RabbitMq;
+
+        return services.AddCustomMassTransit(env, configuration, transportType, modules);
+    }
+
+    public static IServiceCollection AddCustomMassTransit(
+        this IServiceCollection services,
+        IWebHostEnvironment env,
+        IConfiguration configuration,
         TransportType transportType,
-        params Assembly[] assembly
+        params MessagingModule[] modules
     )
     {
         services.AddValidateOptions<RabbitMqOptions>();
+        services.AddValidateOptions<MassTransitOptions>();
 
         if (env.IsEnvironment("test"))
         {
-            services.AddMassTransitTestHarness(
-                configure =>
-                {
-                    SetupMasstransitConfigurations(services, configure, transportType, assembly);
-                });
+            services.AddMassTransitTestHarness(configure =>
+                SetupMasstransitConfigurations(configure, configuration, transportType, modules)
+            );
         }
         else
         {
-            services.AddMassTransit(
-                configure =>
-                {
-                    SetupMasstransitConfigurations(services, configure, transportType, assembly);
-                });
+            services.AddMassTransit(configure =>
+                SetupMasstransitConfigurations(configure, configuration, transportType, modules)
+            );
         }
 
         return services;
     }
 
     private static void SetupMasstransitConfigurations(
-        IServiceCollection services,
         IBusRegistrationConfigurator configure,
+        IConfiguration configuration,
         TransportType transportType,
-        params Assembly[] assembly
+        MessagingModule[] modules
     )
     {
-        configure.AddConsumers(assembly);
-        configure.AddSagaStateMachines(assembly);
-        configure.AddSagas(assembly);
-        configure.AddActivities(assembly);
+        configure.SetKebabCaseEndpointNameFormatter();
+
+        foreach (var module in modules)
+        {
+            // Modules:<Module>:BackgroundProcessingEnabled=false leaves the module's queues to the host that owns it.
+            if (!module.IsBackgroundProcessingEnabled(configuration))
+            {
+                continue;
+            }
+
+            foreach (var consumerType in module.GetConsumerTypes())
+            {
+                configure.AddConsumer(consumerType).Endpoint(e => e.Name = module.GetEndpointName(consumerType));
+            }
+        }
 
         switch (transportType)
         {
@@ -59,8 +87,6 @@ public static class Extensions
                 configure.UsingRabbitMq(
                     (context, configurator) =>
                     {
-                        var configuration = context.GetRequiredService<IConfiguration>();
-
                         var aspireConnectionString = configuration.GetConnectionString("rabbitmq");
 
                         if (!string.IsNullOrEmpty(aspireConnectionString))
@@ -69,52 +95,57 @@ public static class Extensions
                         }
                         else
                         {
-                            var rabbitMqOptions = services.GetOptions<RabbitMqOptions>(nameof(RabbitMqOptions));
+                            var rabbitMqOptions = context.GetRequiredService<RabbitMqOptions>();
 
-                            ArgumentNullException.ThrowIfNull(rabbitMqOptions);
+                            ArgumentException.ThrowIfNullOrEmpty(rabbitMqOptions.HostName, nameof(RabbitMqOptions.HostName));
 
                             configurator.Host(
-                                rabbitMqOptions?.HostName,
-                                rabbitMqOptions?.Port ?? 5672,
-                                "/",
+                                rabbitMqOptions.HostName,
+                                rabbitMqOptions.Port ?? 5672,
+                                string.IsNullOrEmpty(rabbitMqOptions.VirtualHost) ? "/" : rabbitMqOptions.VirtualHost,
                                 h =>
                                 {
                                     h.Username(rabbitMqOptions.UserName);
                                     h.Password(rabbitMqOptions.Password);
-                                });
+                                }
+                            );
                         }
 
-                        configurator.ConfigureEndpoints(context);
-
-                        configurator.UseMessageRetry(AddRetryConfiguration);
-                    });
+                        ConfigureBus(context, configurator);
+                    }
+                );
 
                 break;
             case TransportType.InMemory:
-                configure.UsingInMemory(
-                    (context, configurator) =>
-                    {
-                        configurator.ConfigureEndpoints(context);
-                        configurator.UseMessageRetry(AddRetryConfiguration);
-                    });
+                configure.UsingInMemory((context, configurator) => ConfigureBus(context, configurator));
 
                 break;
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(transportType),
-                    transportType,
-                    message: null);
+                throw new ArgumentOutOfRangeException(nameof(transportType), transportType, message: null);
         }
+    }
+
+    private static void ConfigureBus<TEndpointConfigurator>(
+        IBusRegistrationContext context,
+        IBusFactoryConfigurator<TEndpointConfigurator> configurator
+    )
+        where TEndpointConfigurator : IReceiveEndpointConfigurator
+    {
+        // Base interfaces are not routable contracts; publish only to the concrete event exchanges.
+        configurator.Publish<IEvent>(p => p.Exclude = true);
+        configurator.Publish<INotification>(p => p.Exclude = true);
+
+        // Retry wraps the inbox filter so every attempt is deduplicated against the inbox.
+        configurator.UseMessageRetry(AddRetryConfiguration);
+        configurator.UseConsumeFilter(typeof(ConsumeFilter<>), context);
+
+        configurator.ConfigureEndpoints(context);
     }
 
     private static void AddRetryConfiguration(IRetryConfigurator retryConfigurator)
     {
-        retryConfigurator.Exponential(
-                3,
-                TimeSpan.FromMilliseconds(200),
-                TimeSpan.FromMinutes(120),
-                TimeSpan.FromMilliseconds(200))
-            .Ignore<
-                ValidationException>(); // don't retry if we have invalid data and message goes to _error queue masstransit
+        retryConfigurator
+            .Exponential(3, TimeSpan.FromMilliseconds(200), TimeSpan.FromMinutes(120), TimeSpan.FromMilliseconds(200))
+            .Ignore<ValidationException>(); // don't retry if we have invalid data and message goes to _error queue masstransit
     }
 }

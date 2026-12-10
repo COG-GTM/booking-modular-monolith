@@ -38,8 +38,11 @@ public static class SharedInfrastructureExtensions
 
         builder.Services.AddCustomMassTransit(
             builder.Environment,
-            TransportType.InMemory,
-            AppDomain.CurrentDomain.GetAssemblies()
+            builder.Configuration,
+            new MessagingModule("Identity", typeof(IdentityRoot).Assembly),
+            new MessagingModule("Flight", typeof(FlightRoot).Assembly),
+            new MessagingModule("Passenger", typeof(PassengerRoot).Assembly),
+            new MessagingModule("Booking", typeof(BookingRoot).Assembly)
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);

@@ -38,7 +38,7 @@ public static class Extensions
                     {
                         var factory = new ConnectionFactory
                         {
-                            Uri = new Uri($"amqp://{rabbitMqOptions.UserName}:{rabbitMqOptions.Password}@{rabbitMqOptions.HostName}"),
+                            Uri = rabbitMqOptions.GetAmqpUri(),
                         };
                         return factory.CreateConnectionAsync();
                     });
