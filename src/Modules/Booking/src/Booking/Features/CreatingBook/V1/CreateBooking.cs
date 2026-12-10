@@ -1,18 +1,17 @@
 namespace Booking.Booking.Features.CreatingBook.V1;
 
 using Ardalis.GuardClauses;
+using BuildingBlocks.Constants;
 using BuildingBlocks.Core;
 using BuildingBlocks.Core.CQRS;
 using BuildingBlocks.Core.Event;
 using BuildingBlocks.Core.Model;
 using BuildingBlocks.EventStoreDB.Repository;
 using BuildingBlocks.Web;
-using BuildingBlocks.Constants;
 using Exceptions;
 using Flight;
 using FluentValidation;
 using Mapster;
-using MapsterMapper;
 using MassTransit;
 using MediatR;
 using Microsoft.AspNetCore.Builder;
@@ -28,7 +27,18 @@ public record CreateBooking(Guid PassengerId, Guid FlightId, string Description)
 
 public record CreateBookingResult(ulong Id);
 
-public record BookingCreatedDomainEvent(Guid Id, PassengerInfo PassengerInfo, Trip Trip) : Entity<Guid>, IDomainEvent;
+public record BookingCreatedDomainEvent : Entity<Guid>, IDomainEvent
+{
+    public PassengerInfo PassengerInfo { get; }
+    public Trip Trip { get; }
+
+    public BookingCreatedDomainEvent(Guid id, PassengerInfo passengerInfo, Trip trip)
+    {
+        Id = id;
+        PassengerInfo = passengerInfo;
+        Trip = trip;
+    }
+}
 
 public record CreateBookingRequestDto(Guid PassengerId, Guid FlightId, string Description);
 
@@ -41,14 +51,9 @@ public class CreateBookingEndpoint : IMinimalEndpoint
         builder
             .MapPost(
                 $"{EndpointConfig.BaseApiPath}/booking",
-                async (
-                    CreateBookingRequestDto request,
-                    IMediator mediator,
-                    IMapper mapper,
-                    CancellationToken cancellationToken
-                ) =>
+                async (CreateBookingRequestDto request, IMediator mediator, CancellationToken cancellationToken) =>
                 {
-                    var command = mapper.Map<CreateBooking>(request);
+                    var command = new CreateBooking(request.PassengerId, request.FlightId, request.Description);
 
                     var result = await mediator.Send(command, cancellationToken);
 
