@@ -442,3 +442,6 @@ fabric.properties
 
 # EventStore
 **/eventstore
+
+# IdentityServer runtime signing keys
+src/Api/src/keys/

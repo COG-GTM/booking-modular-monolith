@@ -5,6 +5,7 @@ using Flight;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -116,13 +117,16 @@ public class PersistenceIsolationTests
                 new Dictionary<string, string?> { ["Modules:Flight:BackgroundProcessingEnabled"] = "false" }
             )
             .Build();
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStarted.Returns(new CancellationToken(canceled: true));
 
         var worker = new PersistMessageBackgroundService<FlightRoot>(
             NullLogger<PersistMessageBackgroundService<FlightRoot>>.Instance,
             provider,
             Options.Create(new PersistMessageOptions { Enabled = true, Interval = 1 }),
             config,
-            new PersistMessageModuleOptions<FlightRoot>("Flight")
+            new PersistMessageModuleOptions<FlightRoot>("Flight"),
+            lifetime
         );
 
         await worker.StartAsync(CancellationToken.None);
