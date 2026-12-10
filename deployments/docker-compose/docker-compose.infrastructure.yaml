@@ -362,3 +362,4 @@ networks:
 volumes:
   rabbitmq-data:
   postgres-data:
+  elastic-data:
