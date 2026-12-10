@@ -2,7 +2,8 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-compose=(docker compose -p booking-services -f deployments/docker-compose/docker-compose.infrastructure.yaml
+project_name=${COMPOSE_PROJECT_NAME:-booking-services}
+compose=(docker compose -p "$project_name" -f deployments/docker-compose/docker-compose.infrastructure.yaml
   -f deployments/docker-compose/docker-compose.services.yaml)
 gateway=http://localhost:5100
 flight=3c5c0000-97c6-fc34-2eb9-08db322230c9
@@ -28,7 +29,7 @@ if ! "${compose[@]}" ps --format json booking_gateway | jq -es '
   any(.[]; .Service == "booking_gateway" and .State == "running" and .Health == "healthy"
     and any(.Publishers[]?; .URL == "127.0.0.1" and .TargetPort == 80 and .PublishedPort == 5100
       and .Protocol == "tcp"))' >/dev/null; then
-  echo "Expected the standalone booking-services gateway to be healthy and published on 127.0.0.1:5100." >&2
+  echo "Expected the standalone gateway in project '$project_name' to be healthy and published on 127.0.0.1:5100." >&2
   exit 1
 fi
 
