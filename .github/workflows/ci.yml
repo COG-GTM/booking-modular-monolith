@@ -6,7 +6,7 @@ on:
     paths-ignore:
       - "README.md"
   pull_request:
-    branches: [ "main"]
+    branches: [ "main", "devin/ab-488-v4"]
     paths-ignore:
       - "README.md"
 concurrency:
