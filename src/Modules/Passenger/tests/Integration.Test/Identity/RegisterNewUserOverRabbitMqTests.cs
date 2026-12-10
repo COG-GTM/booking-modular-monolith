@@ -77,6 +77,7 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
 
         // Assert
         (await Fixture.WaitUntilConditionMet(() => Task.FromResult(receiveObserver.Received))).Should().BeTrue();
+        receiveObserver.Faulted.Should().BeFalse();
         (await PassengerExistsAsync(passportNumber)).Should().BeFalse();
         (await CountInboxRowsAsync(inboxId)).Should().Be(1);
     }
@@ -158,8 +159,11 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
     private sealed class MessageIdReceiveObserver(Guid messageId) : IReceiveObserver
     {
         private volatile bool _received;
+        private volatile bool _faulted;
 
         public bool Received => _received;
+
+        public bool Faulted => _faulted;
 
         public Task PreReceive(ReceiveContext context) => Task.CompletedTask;
 
@@ -180,8 +184,25 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
             where T : class => Task.CompletedTask;
 
         public Task ConsumeFault<T>(ConsumeContext<T> context, TimeSpan duration, string consumerType, Exception exception)
-            where T : class => Task.CompletedTask;
+            where T : class
+        {
+            if (context.MessageId == messageId)
+                _faulted = true;
 
-        public Task ReceiveFault(ReceiveContext context, Exception exception) => Task.CompletedTask;
+            return Task.CompletedTask;
+        }
+
+        public Task ReceiveFault(ReceiveContext context, Exception exception)
+        {
+            if (
+                context.TryGetPayload<RabbitMqBasicConsumeContext>(out var rabbitMqContext)
+                && rabbitMqContext.Properties.MessageId == messageId.ToString()
+            )
+            {
+                _faulted = true;
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }
