@@ -136,7 +136,8 @@ var rabbitmq = builder.AddRabbitMQ("rabbitmq", rabbitmqUsername, rabbitmqPasswor
 
 if (builder.ExecutionContext.IsPublishMode)
 {
-    rabbitmq.WithLifetime(ContainerLifetime.Persistent);
+    rabbitmq.WithDataVolume("rabbitmq-data")
+        .WithLifetime(ContainerLifetime.Persistent);
 }
 
 // // 3. Observability Services
