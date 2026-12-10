@@ -45,6 +45,7 @@ public class IdentityKeyContinuityTests
             {
                 ["AuthOptions:SigningKeyPath"] = Path.Combine(directory.FullName, "shared-signing.jwk"),
                 ["AuthOptions:DataProtectionKeysPath"] = keyRingPath,
+                ["AuthOptions:DataProtectionApplicationName"] = "Booking.Identity",
             };
             await using var first = CreateProvider(directory.CreateSubdirectory("first"), settings);
             var firstProtector = first.GetRequiredService<IDataProtectionProvider>().CreateProtector("identity-test");
