@@ -1,6 +1,7 @@
 using System.Net;
 using Booking;
 using BuildingBlocks.Web;
+using EventStore.Client;
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -87,45 +88,42 @@ public class EventStoreHttpReadinessTests
         Assert.Equal(new Uri(expectedAddress), address);
     }
 
-    [Fact]
-    public async Task EventStore_discovery_is_unhealthy_without_probing_a_node()
+    [Theory]
+    [InlineData("esdb+discover://cluster.test:2113", false, "https://cluster.test:2113/health/live")]
+    [InlineData(
+        "esdb+discover://cluster.test:2113,127.0.0.1:2114?tls=false",
+        true,
+        "http://127.0.0.1:2114/health/live"
+    )]
+    public async Task EventStore_discovery_probes_configured_seeds(
+        string connectionString,
+        bool includeHealthySeed,
+        string expectedHealthyAddress
+    )
     {
-        using var probe = new EventStoreProbe(HttpStatusCode.NoContent);
-        await using var host = new WebApplicationFactory<BookingProgram>().WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment(Environments.Production);
-            builder.ConfigureAppConfiguration(
-                (_, configuration) =>
-                    configuration.AddInMemoryCollection(
-                        new Dictionary<string, string?>
-                        {
-                            ["ConnectionStrings:rabbitmq"] = "amqp://localhost",
-                            ["ConnectionStrings:eventstore"] = "esdb+discover://cluster.test:2113",
-                            ["EventStoreOptions:ConnectionString"] = "esdb://fallback.test:2114",
-                            ["Modules:Booking:BackgroundProcessingEnabled"] = "false",
-                            ["PersistMessageOptions:Enabled"] = "false",
-                        }
-                    )
-            );
-            builder.ConfigureTestServices(services =>
-            {
-                services.RemoveAll<IModuleOutboxMigration<BookingRoot>>();
-                services.RemoveMassTransitHostedService();
-                services.AddHttpClient("EventStoreHttpHealthCheck").ConfigurePrimaryHttpMessageHandler(() => probe);
-            });
-        });
+        var expectedUri = new Uri(expectedHealthyAddress);
+        using var probe = new EventStoreProbe(address =>
+            includeHealthySeed && address == expectedUri ? HttpStatusCode.NoContent : HttpStatusCode.ServiceUnavailable
+        );
+        using var client = new HttpClient(probe);
+        var check = new global::Booking.Extensions.Infrastructure.EventStoreHttpHealthCheck(
+            client,
+            EventStoreClientSettings.Create(connectionString)
+        );
 
-        var healthChecks = host.Services.GetRequiredService<HealthCheckService>();
-        var report = await healthChecks.CheckHealthAsync(check => check.Name == "booking-eventstore");
-        var eventStore = report.Entries["booking-eventstore"];
+        var result = await check.CheckHealthAsync(new HealthCheckContext());
 
-        Assert.Equal(HealthStatus.Unhealthy, eventStore.Status);
-        Assert.Equal("EventStoreDB readiness requires a direct node connection.", eventStore.Description);
-        Assert.Empty(probe.Requests);
+        Assert.Contains((HttpMethod.Get, expectedUri), probe.Requests);
+        if (includeHealthySeed)
+            Assert.Contains((HttpMethod.Get, new Uri("http://cluster.test:2113/health/live")), probe.Requests);
+        Assert.Equal(includeHealthySeed ? HealthStatus.Healthy : HealthStatus.Unhealthy, result.Status);
     }
 
-    private sealed class EventStoreProbe(HttpStatusCode status) : HttpMessageHandler
+    private sealed class EventStoreProbe(Func<Uri?, HttpStatusCode> getStatus) : HttpMessageHandler
     {
+        public EventStoreProbe(HttpStatusCode status)
+            : this(_ => status) { }
+
         public List<(HttpMethod Method, Uri? Address)> Requests { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(
@@ -134,7 +132,7 @@ public class EventStoreHttpReadinessTests
         )
         {
             Requests.Add((request.Method, request.RequestUri));
-            return Task.FromResult(new HttpResponseMessage(status));
+            return Task.FromResult(new HttpResponseMessage(getStatus(request.RequestUri)));
         }
     }
 }
