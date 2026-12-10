@@ -42,6 +42,11 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     networks:
       - booking
 
@@ -350,6 +355,7 @@ services:
       - 3000:443
     volumes:
       - ~/.aspnet/https:/https:ro
+      - identity-keys:/identity-keys
     environment:
       - ASPNETCORE_ENVIRONMENT=docker
       - ASPNETCORE_Kestrel__Endpoints__Https__Url=https://0.0.0.0:443
@@ -372,12 +378,51 @@ services:
       - AuthOptions__IssuerUri=http://localhost:5100
       - Jwt__Authority=http://localhost:5100
       - Jwt__MetadataAddress=http://localhost/.well-known/openid-configuration
+      - AuthOptions__SigningKeyPath=/identity-keys/tempkey.jwk
+      - AuthOptions__DataProtectionKeysPath=/identity-keys/DataProtection-Keys
+      - Modules__Identity__BackgroundProcessingEnabled=${MONOLITH_IDENTITY_BACKGROUND_PROCESSING_ENABLED:-true}
     depends_on:
       - rabbitmq
     networks:
       booking:
         aliases:
           - booking-modular-monolith
+
+  #######################################################
+  #  identity-service (opt-in; gateway routes are unchanged)
+  #######################################################
+  identity-service:
+    profiles: ["identity"]
+    build:
+      context: ../../
+      dockerfile: src/Modules/Identity/Dockerfile
+    ports:
+      - "127.0.0.1:5200:8080"
+    volumes:
+      - identity-keys:/identity-keys
+    environment:
+      - PostgresOptions__ConnectionStrings__Identity=Server=postgres;Port=5432;Database=identity_service;User Id=identity_service_user;Password=identity_service_pass
+      - RabbitMqOptions__HostName=rabbitmq
+      - AuthOptions__IssuerUri=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5200}
+      - Jwt__Authority=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5200}
+      - Jwt__MetadataAddress=http://localhost:8080/.well-known/openid-configuration
+      - AuthOptions__SeedDemoUsers=${IDENTITY_SERVICE_SEED_DEMO_USERS:-true}
+      - AuthOptions__SigningKeyPath=/identity-keys/tempkey.jwk
+      - AuthOptions__DataProtectionKeysPath=/identity-keys/DataProtection-Keys
+      - Modules__Identity__BackgroundProcessingEnabled=${IDENTITY_SERVICE_BACKGROUND_PROCESSING_ENABLED:-false}
+      - ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint=http://otel-collector:4317
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - booking
 
   #######################################################
   #  booking-gateway (YARP) - single public ingress
@@ -419,3 +464,4 @@ volumes:
   rabbitmq-data:
   postgres-data:
   mongo-data:
+  identity-keys:
