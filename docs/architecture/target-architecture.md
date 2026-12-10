@@ -27,6 +27,9 @@ flowchart LR
     Booking -->|"Private gRPC: passenger lookup; no service auth yet"| Passenger
     Identity -->|"AMQP: UserCreated; broker credentials"| Bus
     Bus -->|"AMQP: UserCreated; broker credentials"| Passenger
+    Booking -->|"AMQP: BookingCreated; broker credentials"| Bus
+    Flight -->|"AMQP: FlightCreated, FlightUpdated, FlightDeleted<br/>AirportCreated, AircraftCreated, SeatCreated, SeatReserved<br/>Broker credentials"| Bus
+    Passenger -->|"AMQP: PassengerCreated, PassengerRegistrationCompleted<br/>Broker credentials"| Bus
     Identity -->|"SQL: owner credentials"| IdentityStore
     Flight -->|"SQL / MongoDB: owner credentials"| FlightStore
     Passenger -->|"SQL / MongoDB: owner credentials"| PassengerStore

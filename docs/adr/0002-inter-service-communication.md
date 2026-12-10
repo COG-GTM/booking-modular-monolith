@@ -10,7 +10,14 @@
 
 ## Decision
 
-We will keep synchronous Booking → Flight and Booking → Passenger calls on private gRPC endpoints, and use RabbitMQ via MassTransit for Identity → Passenger and future integration events. During coexistence, participating publishers and consumers on both the monolith and extracted hosts use the same RabbitMQ transport/topology; the gateway is not in the internal gRPC or event path. gRPC remains unauthenticated at the application level for this migration, with workload identity and the production trust model deferred to ARB; service-host PRs will not add gRPC authentication. Keep the gRPC listeners inaccessible from public ingress and scope broker access to authorized hosts.
+We will keep synchronous Booking → Flight and Booking → Passenger calls on private gRPC endpoints, and use RabbitMQ via MassTransit for existing and future integration events. During coexistence, participating publishers and consumers on both the monolith and extracted hosts use the same RabbitMQ transport/topology; the gateway is not in the internal gRPC or event path. gRPC remains unauthenticated at the application level for this migration, with workload identity and the production trust model deferred to ARB; service-host PRs will not add gRPC authentication. Keep the gRPC listeners inaccessible from public ingress and scope broker access to authorized hosts.
+
+| Publisher | Existing integration events |
+| --- | --- |
+| Identity | `UserCreated` (consumed by Passenger) |
+| [BookingEventMapper](../../src/Modules/Booking/src/BookingEventMapper.cs) | `BookingCreated` |
+| [FlightEventMapper](../../src/Modules/Flight/src/FlightEventMapper.cs) | `FlightCreated`, `FlightUpdated`, `FlightDeleted`, `AirportCreated`, `AircraftCreated`, `SeatCreated`, `SeatReserved` |
+| [PassengerEventMapper](../../src/Modules/Passenger/src/PassengerEventMapper.cs) | `PassengerCreated`, `PassengerRegistrationCompleted` |
 
 ## Consequences
 
