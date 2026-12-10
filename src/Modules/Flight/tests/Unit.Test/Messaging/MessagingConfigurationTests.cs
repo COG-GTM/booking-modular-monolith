@@ -68,6 +68,30 @@ public class MessagingConfigurationTests
         }
     }
 
+    [Fact]
+    public async Task should_use_the_host_rabbitmq_connection_string_for_the_transport_first_overload()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:rabbitmq"] = "amqp://user:password@aspire-broker:5680/aspire",
+                }
+            )
+            .Build();
+        var services = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(configuration);
+        var environment = Substitute.For<IWebHostEnvironment>();
+        environment.EnvironmentName.Returns("test");
+        services.AddCustomMassTransit(environment, TransportType.RabbitMq, typeof(MessagingConfigurationTests).Assembly);
+
+        await using var provider = services.BuildServiceProvider();
+        var address = provider.GetRequiredService<IBus>().Address;
+
+        address.Host.Should().Be("aspire-broker");
+        address.Port.Should().Be(5680);
+        address.AbsolutePath.Should().StartWith("/aspire/");
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("false", false)]

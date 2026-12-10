@@ -138,7 +138,9 @@ public static class Extensions
                 configure.UsingRabbitMq(
                     (context, configurator) =>
                     {
-                        var aspireConnectionString = configuration.GetConnectionString("rabbitmq");
+                        var aspireConnectionString =
+                            configuration.GetConnectionString("rabbitmq")
+                            ?? context.GetService<IConfiguration>()?.GetConnectionString("rabbitmq");
 
                         if (!string.IsNullOrEmpty(aspireConnectionString))
                         {
