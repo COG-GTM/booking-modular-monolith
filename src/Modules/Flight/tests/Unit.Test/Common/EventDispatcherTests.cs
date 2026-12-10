@@ -83,6 +83,30 @@ public class EventDispatcherTests
     }
 
     [Fact]
+    public async Task UntypedDispatcherUsesOneModuleDeliveryForBothModuleMappers()
+    {
+        var delivery = new RecordingDelivery();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddModuleEventDispatcher<ModuleMapper, ModuleMapper>();
+        services.AddModuleEventDispatcher<ModuleMapper, SecondModuleMapper>();
+        services.AddSingleton<IEventDelivery<ModuleMapper>>(delivery);
+
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<IEventDispatcher>();
+
+        await dispatcher.SendAsync<IDomainEvent>([new DomainEvent(12), new SecondDomainEvent(24)], typeof(FollowUpCommand));
+        await dispatcher.SendAsync(new IntegrationEvent(42));
+
+        Assert.Equal(
+            new[] { new IntegrationEvent(12), new IntegrationEvent(24), new IntegrationEvent(42) },
+            delivery.Published.Select(e => e.Message)
+        );
+        Assert.Equal(new[] { new FollowUpCommand(12), new FollowUpCommand(24) }, delivery.Scheduled);
+    }
+
+    [Fact]
     public async Task RequiresDeliveryOnlyWhenThereIsAnEventToSend()
     {
         var services = new ServiceCollection();
@@ -99,6 +123,8 @@ public class EventDispatcherTests
 
     private sealed record DomainEvent(int Id) : IDomainEvent;
 
+    private sealed record SecondDomainEvent(int Id) : IDomainEvent;
+
     private sealed record UnmappedEvent : IDomainEvent;
 
     private sealed record IntegrationEvent(int Id) : IIntegrationEvent;
@@ -112,6 +138,15 @@ public class EventDispatcherTests
 
         public IInternalCommand? MapToInternalCommand(IDomainEvent @event)
             => @event is DomainEvent mapped ? new FollowUpCommand(mapped.Id) : null;
+    }
+
+    private sealed class SecondModuleMapper : IEventMapper
+    {
+        public IIntegrationEvent? MapToIntegrationEvent(IDomainEvent @event)
+            => @event is SecondDomainEvent mapped ? new IntegrationEvent(mapped.Id) : null;
+
+        public IInternalCommand? MapToInternalCommand(IDomainEvent @event)
+            => @event is SecondDomainEvent mapped ? new FollowUpCommand(mapped.Id) : null;
     }
 
     private sealed class RecordingDelivery : IEventDelivery<ModuleMapper>

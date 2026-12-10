@@ -10,11 +10,15 @@ public static class EventDispatchingExtensions
     {
         services.TryAddScoped<IEventDispatcher>(sp =>
         {
-            var modules = sp.GetServices<IModuleDispatchRegistration>().ToArray();
+            var registrations = sp.GetServices<IModuleDispatchRegistration>().ToArray();
+            var first = registrations.FirstOrDefault();
             return new EventDispatcher(
-                sp.GetServices<IEventMapper>().Concat(modules.Select(module => module.GetMapper(sp))),
+                sp.GetServices<IEventMapper>().Concat(registrations.Select(registration => registration.GetMapper(sp))),
                 sp.GetRequiredService<ILogger<EventDispatcher>>(),
-                sp.GetService<IEventDelivery>() ?? (modules.Length == 1 ? modules[0].GetDelivery(sp) : null),
+                sp.GetService<IEventDelivery>()
+                    ?? (first is not null && registrations.All(registration => registration.ModuleType == first.ModuleType)
+                        ? first.GetDelivery(sp)
+                        : null),
                 sp.GetService<IEventHeaders>()
             );
         });
@@ -39,6 +43,7 @@ public static class EventDispatchingExtensions
 
     private interface IModuleDispatchRegistration
     {
+        Type ModuleType { get; }
         IEventMapper GetMapper(IServiceProvider services);
         IEventDelivery? GetDelivery(IServiceProvider services);
     }
@@ -46,6 +51,7 @@ public static class EventDispatchingExtensions
     private sealed class ModuleDispatchRegistration<TModule, TEventMapper> : IModuleDispatchRegistration
         where TEventMapper : class, IEventMapper
     {
+        public Type ModuleType => typeof(TModule);
         public IEventMapper GetMapper(IServiceProvider services) => services.GetRequiredService<TEventMapper>();
         public IEventDelivery? GetDelivery(IServiceProvider services) => services.GetService<IEventDelivery<TModule>>();
     }
