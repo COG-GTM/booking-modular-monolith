@@ -5,6 +5,7 @@ using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Flight;
 using Flight.Extensions.Infrastructure;
+using Grpc.AspNetCore.HealthChecks;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,6 +32,9 @@ public sealed class Program
             MessagingModule.For<FlightRoot>(nameof(Flight))
         );
         builder.AddFlightModules();
+        builder.Services.PostConfigure<GrpcHealthChecksOptions>(options =>
+            options.Services.Map(string.Empty, check => IsReadyCheck(check.Name, check.Tags))
+        );
 
         var app = builder.Build();
 
@@ -51,9 +55,12 @@ public sealed class Program
         );
         app.MapHealthChecks(
             "/health/ready",
-            new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") || check.Name == "rabbitmq" }
+            new HealthCheckOptions { Predicate = check => IsReadyCheck(check.Name, check.Tags) }
         );
 
         return app.RunAsync();
     }
+
+    private static bool IsReadyCheck(string name, IEnumerable<string> tags) =>
+        tags.Contains("ready") || name == "rabbitmq";
 }

@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -213,6 +214,14 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
             .ActiveHost.Services.GetRequiredService<HealthCheckService>()
             .CheckHealthAsync(check => check.Name == "rabbitmq", timeout.Token);
         Assert.Equal(HealthStatus.Healthy, brokerHealth.Entries["rabbitmq"].Status);
+
+        var grpcHealthOptions = fixture
+            .ActiveHost.Services.GetRequiredService<IOptions<Grpc.AspNetCore.HealthChecks.GrpcHealthChecksOptions>>()
+            .Value;
+        var defaultMapping = grpcHealthOptions.Services.Single(mapping => mapping.Name.Length == 0);
+        Assert.False(defaultMapping.HealthCheckPredicate(new("MongoDB-Health", [])));
+        Assert.True(defaultMapping.HealthCheckPredicate(new("flight-grpc-mongo", ["ready"])));
+        Assert.True(defaultMapping.HealthCheckPredicate(new("rabbitmq", [])));
 
         var metricsResponse = await client.GetAsync("/metrics", timeout.Token);
         Assert.Equal(HttpStatusCode.OK, metricsResponse.StatusCode);
