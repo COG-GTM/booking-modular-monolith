@@ -14,5 +14,5 @@ if (($# == 1)); then
 fi
 
 for project in src/BuildingBlocks/*/BuildingBlocks.*.csproj; do
-    dotnet pack "$project" --configuration Release --output artifacts/packages "${version_args[@]}"
+    dotnet pack "$project" --configuration Release --output artifacts/packages ${version_args[@]+"${version_args[@]}"}
 done
