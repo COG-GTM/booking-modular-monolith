@@ -45,7 +45,7 @@
 
 - :sparkle: Using `Vertical Slice Architecture` for `architecture` level.
 - :sparkle: Using `Domain Driven Design (DDD)` to implement all `business logic`.
-- :sparkle: Using `InMemory Broker` on top of `Masstransit` for `Event Driven Architecture`.
+- :sparkle: Using `RabbitMQ` on top of `Masstransit` for `Event Driven Architecture` (`InMemory` transport available via `MassTransitOptions:Transport`).
 - :sparkle: Using `gRPC` for `internal communication`.
 - :sparkle: Using `CQRS` implementation with `MediatR` library.
 - :sparkle: Using `Postgres` for `write side` database.
@@ -237,6 +237,7 @@ To `run` all modules, run this command in the root of the `Api` folder:
 ```bash
 dotnet run
 ```
+The Api uses RabbitMQ by default (`RabbitMqOptions` in `appsettings.json`, `localhost:5672`), so start the infrastructure first (`docker compose -f ./deployments/docker-compose/docker-compose.infrastructure.yaml up -d`), or set `MassTransitOptions__Transport=InMemory` to run without a broker.
 
 > ### Test
 
