@@ -243,6 +243,9 @@ bash scripts/smoke-compose-booking.sh
 Use `http://localhost:5100` for OIDC discovery, tokens and module APIs. The gateway serves
 `/gateway/health` and routes `/health/ready` to Booking's readiness check, which includes
 Flight and Passenger gRPC. There is no standalone landing page at `/`.
+The examples in [booking.rest](booking.rest) default to the monolith at `https://localhost:3000`.
+In standalone Compose, port 3000 serves Grafana instead; set `@booking-modular-monolith-api`
+to `http://localhost:5100` before running those requests.
 Each host also has a
 loopback-only HTTP port for diagnostics: Passenger 5200, Flight 5202, Identity 5204 and Booking 5205.
 Booking calls Flight and Passenger on their Compose-internal gRPC ports, 5203 and 5201, respectively.
