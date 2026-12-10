@@ -16,7 +16,7 @@ COMPOSE = [
     "-f", str(ROOT / "deployments/docker-compose/docker-compose.e2e.yaml"),
     "-p", os.environ["COMPOSE_PROJECT_NAME"],
 ]
-GATEWAY = "http://localhost:" + os.environ.get("E2E_GATEWAY_PORT", "5510")
+GATEWAY = "http://localhost:" + (os.environ.get("E2E_GATEWAY_PORT") or "5510")
 
 
 def http(path, *, body=None, token=None, form=None, status=200):
