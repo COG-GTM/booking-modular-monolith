@@ -3,7 +3,6 @@ using System.Text;
 using BuildingBlocks.Core.Event;
 using BuildingBlocks.PersistMessageProcessor;
 using MassTransit;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -100,26 +99,6 @@ public class ConsumeFilter<T, TModule>(
 ) : ConsumeFilter<T>(persistMessageProcessor, logger)
     where T : class { }
 
-/// <summary>Maps each module receive endpoint to the module store that keeps its inbox.</summary>
-public sealed class InboxStores
-{
-    private readonly Dictionary<string, Type> _storeTypes = new(StringComparer.Ordinal);
-
-    public InboxStores(IEnumerable<MessagingModule> modules, IConfiguration configuration)
-    {
-        foreach (var module in modules)
-        {
-            if (module.StoreType is null || !module.IsBackgroundProcessingEnabled(configuration))
-                continue;
-
-            foreach (var consumerType in module.GetConsumerTypes())
-                _storeTypes[module.GetEndpointName(consumerType)] = module.StoreType;
-        }
-    }
-
-    public Type? Find(Uri? inputAddress) => _storeTypes.GetValueOrDefault(InboxMessageId.GetEndpointName(inputAddress));
-}
-
 public static class InboxMessageId
 {
     // Deterministic per (MessageId, receive endpoint): stable across redeliveries and distinct from the outbox row id.
@@ -129,6 +108,5 @@ public static class InboxMessageId
         return new Guid(hash.AsSpan(0, 16));
     }
 
-    public static string GetEndpointName(Uri? inputAddress) =>
-        inputAddress?.Segments.LastOrDefault()?.Trim('/') ?? string.Empty;
+    public static string GetEndpointName(Uri? inputAddress) => InboxStores.GetEndpointName(inputAddress);
 }

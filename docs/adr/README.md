@@ -10,6 +10,8 @@ These records define the target architecture and implementation decisions for th
 | [0004](0004-contract-versioning-and-compatibility.md) | Contract and protobuf compatibility | Proposed |
 | [0010](0010-yarp-api-gateway-single-ingress.md) | YARP API gateway as the single public ingress (AB-489) | Proposed |
 | [0013](0013-per-service-database-and-outbox-isolation.md) | Per-service database, outbox/inbox, and MongoDB read-store isolation (AB-492) | Proposed |
+| [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
+| [0020](0020-focused-building-blocks-packages.md) | Focused BuildingBlocks packages | Proposed |
 | [0021](0021-rabbitmq-transport-for-integration-events.md) | RabbitMQ transport, per-module endpoints and inbox (AB-501) | Proposed |
 | [0026](0026-versioned-integration-event-package.md) | Versioned integration-event NuGet package | Proposed |
 

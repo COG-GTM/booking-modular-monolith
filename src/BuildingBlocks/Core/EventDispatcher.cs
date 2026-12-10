@@ -1,28 +1,23 @@
-using System.Security.Claims;
 using BuildingBlocks.Core.Event;
-using BuildingBlocks.PersistMessageProcessor;
-using BuildingBlocks.Web;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using MessageEnvelope = BuildingBlocks.Core.Event.MessageEnvelope;
 
 namespace BuildingBlocks.Core;
 
 public class EventDispatcher(
-    IServiceScopeFactory serviceScopeFactory,
-    IEventMapper eventMapper,
+    IEnumerable<IEventMapper> eventMappers,
     ILogger<EventDispatcher> logger,
-    IPersistMessageProcessor persistMessageProcessor,
-    IHttpContextAccessor httpContextAccessor
-) : IEventDispatcher
+    IEventDelivery? eventDelivery = null,
+    IEventHeaders? eventHeaders = null
+)
+    : IEventDispatcher
 {
-    public async Task SendAsync<T>(
-        IReadOnlyList<T> events,
-        Type type = null,
-        CancellationToken cancellationToken = default
-    )
+    private readonly CompositeEventMapper _eventMapper = new(eventMappers);
+
+    private IEventDelivery Delivery => eventDelivery
+        ?? throw new InvalidOperationException("Register an IEventDelivery to dispatch integration events or internal commands.");
+
+    public async Task SendAsync<T>(IReadOnlyList<T> events, Type type = null,
+                                   CancellationToken cancellationToken = default)
         where T : IEvent
     {
         if (events.Count > 0)
@@ -36,10 +31,9 @@ public class EventDispatcher(
             {
                 foreach (var integrationEvent in integrationEvents)
                 {
-                    await persistMessageProcessor.PublishMessageAsync(
-                        new MessageEnvelope(integrationEvent, SetHeaders()),
-                        cancellationToken
-                    );
+                    await Delivery.PublishAsync(
+                        new MessageEnvelope(integrationEvent, eventHeaders?.GetHeaders()),
+                        cancellationToken);
                 }
             }
 
@@ -59,14 +53,14 @@ public class EventDispatcher(
                     break;
             }
 
-            if (type != null && eventType == EventType.InternalCommand)
+            if (eventType == EventType.InternalCommand && events is IReadOnlyList<IDomainEvent> internalDomainEvents)
             {
-                var internalMessages = await MapDomainEventToInternalCommandAsync(events as IReadOnlyList<IDomainEvent>)
+                var internalMessages = await MapDomainEventToInternalCommandAsync(internalDomainEvents)
                     .ConfigureAwait(false);
 
                 foreach (var internalMessage in internalMessages)
                 {
-                    await persistMessageProcessor.AddInternalMessageAsync(internalMessage, cancellationToken);
+                    await Delivery.ScheduleAsync(internalMessage, cancellationToken);
                 }
             }
         }
@@ -86,13 +80,12 @@ public class EventDispatcher(
             return Task.FromResult<IReadOnlyList<IIntegrationEvent>>(wrappedIntegrationEvents);
 
         var integrationEvents = new List<IIntegrationEvent>();
-        using var scope = serviceScopeFactory.CreateScope();
         foreach (var @event in events)
         {
             var eventType = @event.GetType();
             logger.LogTrace($"Handling domain event: {eventType.Name}");
 
-            var integrationEvent = eventMapper.MapToIntegrationEvent(@event);
+            var integrationEvent = _eventMapper.MapToIntegrationEvent(@event);
 
             if (integrationEvent is null)
                 continue;
@@ -112,13 +105,12 @@ public class EventDispatcher(
         logger.LogTrace("Processing internal message start...");
 
         var internalCommands = new List<IInternalCommand>();
-        using var scope = serviceScopeFactory.CreateScope();
         foreach (var @event in events)
         {
             var eventType = @event.GetType();
             logger.LogTrace($"Handling domain event: {eventType.Name}");
 
-            var integrationEvent = eventMapper.MapToInternalCommand(@event);
+            var integrationEvent = _eventMapper.MapToInternalCommand(@event);
 
             if (integrationEvent is null)
                 continue;
@@ -143,42 +135,11 @@ public class EventDispatcher(
         }
     }
 
-    private IDictionary<string, object> SetHeaders()
-    {
-        var headers = new Dictionary<string, object>();
-        headers.Add("CorrelationId", httpContextAccessor?.HttpContext?.GetCorrelationId());
-        headers.Add("UserId", httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier));
-        headers.Add("UserName", httpContextAccessor?.HttpContext?.User?.FindFirstValue(ClaimTypes.Name));
-
-        return headers;
-    }
 }
 
-public sealed class EventDispatcher<TModule>(
-    IServiceScopeFactory serviceScopeFactory,
-    IEventMapper eventMapper,
+internal sealed class EventDispatcher<TModule>(
+    IEnumerable<IEventMapper> eventMappers,
     ILogger<EventDispatcher<TModule>> logger,
-    IPersistMessageProcessor<TModule> persistMessageProcessor,
-    IHttpContextAccessor httpContextAccessor
-)
-    : EventDispatcher(serviceScopeFactory, eventMapper, logger, persistMessageProcessor, httpContextAccessor),
-        IEventDispatcher<TModule> { }
-
-public static class EventDispatcherExtensions
-{
-    public static IServiceCollection AddModuleEventDispatcher<TModule, TEventMapper>(this IServiceCollection services)
-        where TEventMapper : class, IEventMapper
-    {
-        services.AddScoped<TEventMapper>();
-        services.AddScoped<IEventDispatcher<TModule>>(sp => new EventDispatcher<TModule>(
-            sp.GetRequiredService<IServiceScopeFactory>(),
-            sp.GetRequiredService<TEventMapper>(),
-            sp.GetRequiredService<ILogger<EventDispatcher<TModule>>>(),
-            sp.GetRequiredService<IPersistMessageProcessor<TModule>>(),
-            sp.GetRequiredService<IHttpContextAccessor>()
-        ));
-        services.TryAddScoped<IEventDispatcher>(sp => sp.GetRequiredService<IEventDispatcher<TModule>>());
-
-        return services;
-    }
-}
+    IEventDelivery<TModule>? eventDelivery,
+    IEventHeaders? eventHeaders
+) : EventDispatcher(eventMappers, logger, eventDelivery, eventHeaders), IEventDispatcher<TModule> { }

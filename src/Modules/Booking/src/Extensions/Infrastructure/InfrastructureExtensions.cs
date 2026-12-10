@@ -3,10 +3,10 @@ using BuildingBlocks.Core;
 using BuildingBlocks.EventStoreDB;
 using BuildingBlocks.Mapster;
 using BuildingBlocks.Mongo;
-using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.Web;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.Extensions.Infrastructure;
@@ -18,7 +18,6 @@ public static class InfrastructureExtensions
         builder.AddMinimalEndpoints(assemblies: typeof(BookingRoot).Assembly);
         builder.Services.AddValidatorsFromAssembly(typeof(BookingRoot).Assembly);
         builder.Services.AddCustomMapster(typeof(BookingRoot).Assembly);
-        builder.AddPersistMessageProcessor<BookingRoot>(nameof(Booking));
         builder.Services.AddModuleEventDispatcher<BookingRoot, BookingEventMapper>();
         builder.AddMongoDbContext<BookingReadDbContext>(nameof(Booking));
 
@@ -36,7 +35,12 @@ public static class InfrastructureExtensions
 
     public static WebApplication UseBookingModules(this WebApplication app)
     {
-        app.UsePersistMessageMigration<BookingRoot>(ensureDatabaseCreated: true);
+        app.Services.GetService<IModuleOutboxMigration<BookingRoot>>()?.Apply(app, ensureDatabaseCreated: true);
+
+        app.MapHealthChecks(
+            "/health/ready",
+            new HealthCheckOptions { Predicate = check => check.Tags.Contains("booking-ready") }
+        );
 
         return app;
     }

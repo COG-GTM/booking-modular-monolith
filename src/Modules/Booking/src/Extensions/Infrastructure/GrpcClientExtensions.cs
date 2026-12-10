@@ -1,10 +1,11 @@
 using Booking.Configuration;
-using BookingFlight;
-using BookingPassenger;
-using BuildingBlocks.Web;
+using Flight;
+using Grpc.Core;
+using Grpc.Health.V1;
+using Grpc.Net.Client.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Http.Resilience;
-using Polly;
+using Microsoft.Extensions.Options;
+using Passenger;
 
 namespace Booking.Extensions.Infrastructure;
 
@@ -12,66 +13,113 @@ public static class GrpcClientExtensions
 {
     public static IServiceCollection AddGrpcClients(this IServiceCollection services)
     {
-        var grpcOptions = services.GetOptions<GrpcOptions>("Grpc");
+        services.AddServiceDiscovery();
+        services
+            .AddOptions<GrpcOptions>()
+            .BindConfiguration("Grpc")
+            .Validate(
+                options => IsEndpoint(options.FlightAddress) && IsEndpoint(options.PassengerAddress),
+                "Grpc:FlightAddress and Grpc:PassengerAddress must be absolute HTTP or HTTPS endpoints."
+            )
+            .Validate(
+                options => options.Deadline > TimeSpan.Zero && options.HealthDeadline > TimeSpan.Zero,
+                "gRPC deadlines must be positive."
+            )
+            .ValidateOnStart();
+        services.AddSingleton<GrpcDeadlineInterceptor>();
 
-        services.AddGrpcClient<FlightGrpcService.FlightGrpcServiceClient>(o =>
-        {
-            o.Address = new Uri(grpcOptions.FlightAddress);
-        })
-        .AddResilienceHandler(
-            "grpc-flight-resilience",
-            options =>
-            {
-                var timeSpan = TimeSpan.FromMinutes(1);
+        var flightService = FlightReflection.Descriptor.Services[0];
+        var passengerService = PassengerReflection.Descriptor.Services[0];
 
-                options.AddRetry(
-                    new HttpRetryStrategyOptions
-                    {
-                        MaxRetryAttempts = 3,
-                    });
+        AddClient<FlightGrpcService.FlightGrpcServiceClient>(
+                services,
+                flightService.FullName,
+                options => options.FlightAddress
+            )
+            .AddInterceptor<GrpcDeadlineInterceptor>()
+            .ConfigureChannel(channel =>
+                channel.ServiceConfig = RetryReads(
+                    new MethodName { Service = flightService.FullName, Method = "GetById" },
+                    new MethodName { Service = flightService.FullName, Method = "GetAvailableSeats" }
+                )
+            );
 
-                options.AddCircuitBreaker(
-                    new HttpCircuitBreakerStrategyOptions
-                    {
-                        SamplingDuration = timeSpan * 2,
-                    });
+        AddClient<PassengerGrpcService.PassengerGrpcServiceClient>(
+                services,
+                passengerService.FullName,
+                options => options.PassengerAddress
+            )
+            .AddInterceptor<GrpcDeadlineInterceptor>()
+            .ConfigureChannel(channel =>
+                channel.ServiceConfig = RetryReads(
+                    new MethodName { Service = passengerService.FullName, Method = "GetById" }
+                )
+            );
 
-                options.AddTimeout(
-                    new HttpTimeoutStrategyOptions
-                    {
-                        Timeout = timeSpan * 3,
-                    });
-            });
+        AddClient<Health.HealthClient>(
+            services,
+            GrpcUpstreamHealthCheck.FlightClientName,
+            options => options.FlightAddress
+        );
+        AddClient<Health.HealthClient>(
+            services,
+            GrpcUpstreamHealthCheck.PassengerClientName,
+            options => options.PassengerAddress
+        );
 
-        services.AddGrpcClient<PassengerGrpcService.PassengerGrpcServiceClient>(o =>
-        {
-            o.Address = new Uri(grpcOptions.PassengerAddress);
-        })
-        .AddResilienceHandler(
-            "grpc-passenger-resilience",
-            options =>
-            {
-                var timeSpan = TimeSpan.FromMinutes(1);
-
-                options.AddRetry(
-                    new HttpRetryStrategyOptions
-                    {
-                        MaxRetryAttempts = 3,
-                    });
-
-                options.AddCircuitBreaker(
-                    new HttpCircuitBreakerStrategyOptions
-                    {
-                        SamplingDuration = timeSpan * 2,
-                    });
-
-                options.AddTimeout(
-                    new HttpTimeoutStrategyOptions
-                    {
-                        Timeout = timeSpan * 3,
-                    });
-            });
+        services
+            .AddHealthChecks()
+            .AddCheck<GrpcUpstreamHealthCheck>("booking-grpc-upstreams", tags: ["booking-ready", "ready"]);
 
         return services;
+    }
+
+    private static bool IsEndpoint(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri)
+        && uri.Scheme is "http" or "https"
+        && uri.Host.Length > 0
+        && uri.UserInfo.Length == 0
+        && uri.PathAndQuery == "/"
+        && uri.Fragment.Length == 0;
+
+#pragma warning disable EXTEXP0001
+    private static IHttpClientBuilder AddClient<T>(
+        IServiceCollection services,
+        string name,
+        Func<GrpcOptions, string> address
+    )
+        where T : class =>
+        services
+            .AddGrpcClient<T>(
+                name,
+                (sp, options) =>
+                {
+                    options.Address = new Uri(address(sp.GetRequiredService<IOptions<GrpcOptions>>().Value));
+                }
+            )
+            .RemoveAllResilienceHandlers()
+            .AddServiceDiscovery();
+#pragma warning restore EXTEXP0001
+
+    private static ServiceConfig RetryReads(params MethodName[] methods)
+    {
+        var config = new MethodConfig
+        {
+            RetryPolicy = new RetryPolicy
+            {
+                MaxAttempts = 3,
+                InitialBackoff = TimeSpan.FromMilliseconds(100),
+                MaxBackoff = TimeSpan.FromMilliseconds(500),
+                BackoffMultiplier = 2,
+                RetryableStatusCodes = { StatusCode.Unavailable },
+            },
+        };
+
+        foreach (var method in methods)
+        {
+            config.Names.Add(method);
+        }
+
+        return new ServiceConfig { MethodConfigs = { config } };
     }
 }

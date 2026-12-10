@@ -23,13 +23,21 @@ public static class Extensions
         IWebHostEnvironment env,
         IConfiguration configuration,
         params MessagingModule[] modules
+    ) => services.AddCustomMassTransit(env, configuration, consumeFilter: null, modules);
+
+    public static IServiceCollection AddCustomMassTransit(
+        this IServiceCollection services,
+        IWebHostEnvironment env,
+        IConfiguration configuration,
+        Type? consumeFilter,
+        params MessagingModule[] modules
     )
     {
         var transportType =
             configuration.GetSection(nameof(MassTransitOptions)).Get<MassTransitOptions>()?.Transport
             ?? TransportType.RabbitMq;
 
-        return services.AddCustomMassTransit(env, configuration, transportType, modules);
+        return services.AddCustomMassTransit(env, configuration, transportType, consumeFilter, modules);
     }
 
     /// <summary>
@@ -65,6 +73,15 @@ public static class Extensions
         IConfiguration configuration,
         TransportType transportType,
         params MessagingModule[] modules
+    ) => services.AddCustomMassTransit(env, configuration, transportType, consumeFilter: null, modules);
+
+    public static IServiceCollection AddCustomMassTransit(
+        this IServiceCollection services,
+        IWebHostEnvironment env,
+        IConfiguration configuration,
+        TransportType transportType,
+        Type? consumeFilter,
+        params MessagingModule[] modules
     )
     {
         services.AddValidateOptions<RabbitMqOptions>();
@@ -75,13 +92,13 @@ public static class Extensions
         if (env.IsEnvironment("test"))
         {
             services.AddMassTransitTestHarness(configure =>
-                SetupMasstransitConfigurations(configure, configuration, transportType, modules)
+                SetupMasstransitConfigurations(configure, configuration, transportType, consumeFilter, modules)
             );
         }
         else
         {
             services.AddMassTransit(configure =>
-                SetupMasstransitConfigurations(configure, configuration, transportType, modules)
+                SetupMasstransitConfigurations(configure, configuration, transportType, consumeFilter, modules)
             );
 
             // Endpoints (queues + bindings) must exist before the outbox poller publishes, or RabbitMQ drops the events.
@@ -95,6 +112,7 @@ public static class Extensions
         IBusRegistrationConfigurator configure,
         IConfiguration configuration,
         TransportType transportType,
+        Type? consumeFilter,
         MessagingModule[] modules
     )
     {
@@ -147,13 +165,13 @@ public static class Extensions
                             );
                         }
 
-                        ConfigureBus(context, configurator);
+                        ConfigureBus(context, configurator, consumeFilter);
                     }
                 );
 
                 break;
             case TransportType.InMemory:
-                configure.UsingInMemory((context, configurator) => ConfigureBus(context, configurator));
+                configure.UsingInMemory((context, configurator) => ConfigureBus(context, configurator, consumeFilter));
 
                 break;
             default:
@@ -163,7 +181,8 @@ public static class Extensions
 
     private static void ConfigureBus<TEndpointConfigurator>(
         IBusRegistrationContext context,
-        IBusFactoryConfigurator<TEndpointConfigurator> configurator
+        IBusFactoryConfigurator<TEndpointConfigurator> configurator,
+        Type? consumeFilter
     )
         where TEndpointConfigurator : IReceiveEndpointConfigurator
     {
@@ -173,7 +192,8 @@ public static class Extensions
 
         // Retry wraps the inbox filter so every attempt is deduplicated against the inbox.
         configurator.UseMessageRetry(AddRetryConfiguration);
-        configurator.UseConsumeFilter(typeof(ConsumeFilter<>), context);
+        if (consumeFilter is not null)
+            configurator.UseConsumeFilter(consumeFilter, context);
 
         configurator.ConfigureEndpoints(context);
     }

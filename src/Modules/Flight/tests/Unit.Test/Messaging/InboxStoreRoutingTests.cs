@@ -48,6 +48,7 @@ public class InboxStoreRoutingTests
             environment,
             configuration,
             TransportType.InMemory,
+            typeof(ConsumeFilter<>),
             MessagingModule.For<DemoEventConsumer>("BookingService")
         );
         await using var provider = services.BuildServiceProvider();

@@ -1,5 +1,4 @@
 using Booking;
-using BuildingBlocks.Core;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
@@ -8,8 +7,10 @@ using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Figgle.Fonts;
 using Flight;
+using Grpc.AspNetCore.HealthChecks;
 using Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Passenger;
 
 namespace Api.Extensions;
@@ -36,6 +37,7 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddCustomMassTransit(
             builder.Environment,
             builder.Configuration,
+            typeof(ConsumeFilter<>),
             MessagingModule.For<IdentityRoot>("Identity"),
             MessagingModule.For<FlightRoot>("Flight"),
             MessagingModule.For<PassengerRoot>("Passenger"),
@@ -48,25 +50,16 @@ public static class SharedInfrastructureExtensions
         {
             options.Interceptors.Add<GrpcExceptionInterceptor>();
         });
+        builder.Services.AddGrpcHealthChecks();
+        builder.Services.PostConfigure<GrpcHealthChecksOptions>(options =>
+            options.Services.Map(string.Empty, check => !check.Tags.Contains("booking-ready"))
+        );
 
         builder.Services.AddEasyCaching(options =>
         {
             options.UseInMemory(builder.Configuration, "mem");
         });
         builder.Services.AddProblemDetails();
-
-        builder.Services.AddScoped<IEventMapper>(sp =>
-        {
-            var mappers = new IEventMapper[]
-            {
-                sp.GetRequiredService<FlightEventMapper>(),
-                sp.GetRequiredService<IdentityEventMapper>(),
-                sp.GetRequiredService<PassengerEventMapper>(),
-                sp.GetRequiredService<BookingEventMapper>(),
-            };
-
-            return new CompositeEventMapper(mappers);
-        });
 
         return builder;
     }
@@ -77,7 +70,9 @@ public static class SharedInfrastructureExtensions
 
         app.UseServiceDefaults();
 
-        app.UseCustomProblemDetails();
+        app.UseCustomProblemDetails(error =>
+            error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null
+        );
 
         app.UseCorrelationId();
 

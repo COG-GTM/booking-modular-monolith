@@ -352,7 +352,7 @@ services:
       - ~/.aspnet/https:/https:ro
     environment:
       - ASPNETCORE_ENVIRONMENT=docker
-      - ASPNETCORE_URLS=https://+;http://+
+      - ASPNETCORE_Kestrel__Endpoints__Https__Url=https://0.0.0.0:443
       - ASPNETCORE_HTTPS_PORT=3000
       - ASPNETCORE_HTTP_PORT=3001
       - ASPNETCORE_Kestrel__Certificates__Default__Password=password

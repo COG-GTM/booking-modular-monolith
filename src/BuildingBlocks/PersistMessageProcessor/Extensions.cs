@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using BuildingBlocks.Core;
 using BuildingBlocks.Web;
 using Humanizer;
 using Microsoft.AspNetCore.Builder;
@@ -43,6 +44,12 @@ internal sealed class PersistMessageStoreInitializer<TModule>(string moduleName,
 
         dbContext.CreatePersistMessageTableIfNotExists();
     }
+}
+
+internal sealed class PersistMessageStoreMigration<TModule> : IModuleOutboxMigration<TModule>
+{
+    public void Apply(IApplicationBuilder app, bool ensureDatabaseCreated = false) =>
+        app.UsePersistMessageMigration<TModule>(ensureDatabaseCreated);
 }
 
 public static class Extensions
@@ -94,6 +101,7 @@ public static class Extensions
         });
 
         builder.Services.AddScoped<IPersistMessageProcessor, PersistMessageProcessor>();
+        builder.Services.AddScoped<IEventDelivery, PersistedEventDelivery>();
 
         builder.Services.AddHostedService<PersistMessageBackgroundService>();
 
@@ -111,6 +119,7 @@ public static class Extensions
 
         builder.Services.AddValidateOptions<PersistMessageOptions>();
         builder.Services.AddSingleton(new PersistMessageModuleOptions<TModule>(moduleName));
+        builder.Services.TryAddSingleton<IModuleOutboxMigration<TModule>, PersistMessageStoreMigration<TModule>>();
 
         builder.Services.AddDbContext<PersistMessageDbContext<TModule>>(
             (sp, options) =>
@@ -174,6 +183,7 @@ public static class Extensions
         });
 
         builder.Services.AddScoped<IPersistMessageProcessor<TModule>, PersistMessageProcessor<TModule>>();
+        builder.Services.AddScoped<IEventDelivery<TModule>, PersistedEventDelivery<TModule>>();
         builder.Services.AddHostedService<PersistMessageBackgroundService<TModule>>();
 
         // Fallback non-generic registrations for single-module standalone hosts

@@ -25,5 +25,12 @@ Repository builds restore the checked-in package using [NuGet.Config](../NuGet.C
 
 3. Add the new `.nupkg` to `nuget-feed/` without replacing an existing version. In this monolith solution, update every `Booking.Contracts.Messages` reference (BuildingBlocks and all four modules) to the new version in the same commit as the source and package; the API host restores them in one NuGet graph. Only services that build as separate hosts can pin versions independently. Keep older packages available for those hosts.
 4. Build and run the solution tests. When an event changes, also verify both previous/current producer and consumer combinations that can coexist, including queued events from the older producer.
+5. Release a new set of BuildingBlocks packages before upgrading package-based hosts. `BuildingBlocks.Core` pins `Booking.Contracts.Messages` exactly, so previously packed BuildingBlocks still require the old contract version. With that pin bumped in step 3, pack BuildingBlocks at a fresh package version from the repository root (replace the example version with the next unused version):
+
+   ```sh
+   bash scripts/pack-building-blocks.sh 1.0.0-preview.2
+   ```
+
+   Make the new packages from `artifacts/packages/` available in the BuildingBlocks feed and the new contract package available in the trusted contract feed. Then update each package-based host's BuildingBlocks references and any direct contract pin to the corresponding new versions, and restore and test the host.
 
 CI runs `bash scripts/verify-contracts-package.sh` once per run. It requires the package for the current project version in `nuget-feed/` and compares the DLL inside it byte-for-byte with a clean Release build from source using the pinned SDK.

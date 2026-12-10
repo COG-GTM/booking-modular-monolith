@@ -1,16 +1,15 @@
 namespace Booking.Booking.Features.CreatingBook.V1;
 
 using Ardalis.GuardClauses;
-using BookingFlight;
-using BookingPassenger;
 using BuildingBlocks.Core;
 using BuildingBlocks.Core.CQRS;
 using BuildingBlocks.Core.Event;
 using BuildingBlocks.Core.Model;
 using BuildingBlocks.EventStoreDB.Repository;
 using BuildingBlocks.Web;
-using Duende.IdentityServer.EntityFramework.Entities;
+using BuildingBlocks.Constants;
 using Exceptions;
+using Flight;
 using FluentValidation;
 using Mapster;
 using MapsterMapper;
@@ -19,6 +18,7 @@ using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Passenger;
 using ValueObjects;
 
 public record CreateBooking(Guid PassengerId, Guid FlightId, string Description) : ICommand<CreateBookingResult>
@@ -57,11 +57,12 @@ public class CreateBookingEndpoint : IMinimalEndpoint
                     return Results.Ok(response);
                 }
             )
-            .RequireAuthorization(nameof(ApiScope))
+            .RequireAuthorization(IdentityConstant.ApiScopePolicy)
             .WithName("CreateBooking")
             .WithApiVersionSet(builder.NewApiVersionSet("Booking").Build())
             .Produces<CreateBookingResponseDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status504GatewayTimeout)
             .WithSummary("Create Booking")
             .WithDescription("Create Booking")
             .WithOpenApi()
@@ -108,7 +109,7 @@ internal class CreateBookingCommandHandler : ICommandHandler<CreateBooking, Crea
         Guard.Against.Null(command, nameof(command));
 
         var flight = await _flightGrpcServiceClient.GetByIdAsync(
-            new BookingFlight.GetByIdRequest { Id = command.FlightId.ToString() },
+            new Flight.GetByIdRequest { Id = command.FlightId.ToString() },
             cancellationToken: cancellationToken
         );
 
@@ -118,7 +119,7 @@ internal class CreateBookingCommandHandler : ICommandHandler<CreateBooking, Crea
         }
 
         var passenger = await _passengerGrpcServiceClient.GetByIdAsync(
-            new BookingPassenger.GetByIdRequest { Id = command.PassengerId.ToString() },
+            new Passenger.GetByIdRequest { Id = command.PassengerId.ToString() },
             cancellationToken: cancellationToken
         );
 
