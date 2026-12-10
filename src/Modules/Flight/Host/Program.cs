@@ -26,9 +26,9 @@ public sealed class Program
         builder.Services.AddGrpc(options => options.Interceptors.Add<GrpcExceptionInterceptor>());
         builder.Services.AddCustomMassTransit(
             builder.Environment,
-            TransportType.RabbitMq,
             builder.Configuration,
-            typeof(FlightRoot).Assembly
+            typeof(ConsumeFilter<>),
+            MessagingModule.For<FlightRoot>(nameof(Flight))
         );
         builder.AddFlightModules();
 
@@ -51,7 +51,7 @@ public sealed class Program
         );
         app.MapHealthChecks(
             "/health/ready",
-            new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }
+            new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") || check.Name == "rabbitmq" }
         );
 
         return app.RunAsync();

@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -161,6 +162,11 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
         var readyResponse = await client.GetAsync("/health/ready", timeout.Token);
         Assert.Equal(HttpStatusCode.OK, readyResponse.StatusCode);
         Assert.Equal("Healthy", await readyResponse.Content.ReadAsStringAsync(timeout.Token));
+
+        var brokerHealth = await fixture
+            .ActiveHost.Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(check => check.Name == "rabbitmq", timeout.Token);
+        Assert.Equal(HealthStatus.Healthy, brokerHealth.Entries["rabbitmq"].Status);
 
         var metricsResponse = await client.GetAsync("/metrics", timeout.Token);
         Assert.Equal(HttpStatusCode.OK, metricsResponse.StatusCode);

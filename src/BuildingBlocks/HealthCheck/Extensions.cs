@@ -19,15 +19,19 @@ public static class Extensions
     public static IServiceCollection AddCustomHealthCheck(this IServiceCollection services)
     {
         using var provider = services.BuildServiceProvider();
-        return services.AddCustomHealthCheck(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build());
+        return services.AddCustomHealthCheck(
+            provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build()
+        );
     }
 
     public static IServiceCollection AddCustomHealthCheck(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration
+    )
     {
         var healthOptions = configuration.GetOptions<HealthOptions>(nameof(HealthOptions));
-        var healthChecksBuilder = services.AddHealthChecks()
+        var healthChecksBuilder = services
+            .AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
         if (healthOptions.Enabled)
@@ -39,23 +43,37 @@ public static class Extensions
             var rabbitMq = configuration.GetSection("RabbitMqOptions");
             var rabbitMqConnectionString = configuration.GetConnectionString("rabbitmq");
 
-            if (string.IsNullOrEmpty(rabbitMqConnectionString) && !string.IsNullOrEmpty(rabbitMq["HostName"]))
-                rabbitMqConnectionString = $"amqp://{rabbitMq["UserName"]}:{rabbitMq["Password"]}@{rabbitMq["HostName"]}";
-
-            if (!string.IsNullOrEmpty(rabbitMqConnectionString))
+            if (!string.IsNullOrEmpty(rabbitMqConnectionString) || !string.IsNullOrEmpty(rabbitMq["HostName"]))
             {
                 services.AddKeyedSingleton<IConnectionFactory>(
                     RabbitMqFactoryKey,
-                    (_, _) => new ConnectionFactory
+                    (_, _) =>
                     {
-                        Uri = new Uri(rabbitMqConnectionString),
-                        AutomaticRecoveryEnabled = false,
+                        var factory = new ConnectionFactory { AutomaticRecoveryEnabled = false };
+                        if (!string.IsNullOrEmpty(rabbitMqConnectionString))
+                        {
+                            factory.Uri = new Uri(rabbitMqConnectionString);
+                        }
+                        else
+                        {
+                            factory.HostName = rabbitMq["HostName"]!;
+                            factory.Port = rabbitMq.GetValue<ushort?>("Port") ?? 5672;
+                            factory.VirtualHost = rabbitMq["VirtualHost"] is { Length: > 0 } virtualHost
+                                ? virtualHost
+                                : "/";
+                            factory.UserName = rabbitMq["UserName"] ?? factory.UserName;
+                            factory.Password = rabbitMq["Password"] ?? factory.Password;
+                        }
+
+                        return factory;
                     }
                 );
-                services.AddSingleton(sp =>
-                    new RabbitMqHealthConnection(sp.GetRequiredKeyedService<IConnectionFactory>(RabbitMqFactoryKey))
+                services.AddSingleton(sp => new RabbitMqHealthConnection(
+                    sp.GetRequiredKeyedService<IConnectionFactory>(RabbitMqFactoryKey)
+                ));
+                healthChecksBuilder.AddRabbitMQ(sp =>
+                    sp.GetRequiredService<RabbitMqHealthConnection>().GetConnectionAsync()
                 );
-                healthChecksBuilder.AddRabbitMQ(sp => sp.GetRequiredService<RabbitMqHealthConnection>().GetConnectionAsync());
             }
 
             if (!string.IsNullOrEmpty(mongoConnectionString))

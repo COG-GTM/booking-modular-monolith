@@ -48,7 +48,8 @@ public class FlightHostConfigurationTests
 
         hostConfig.GetValue<bool>("Modules:Flight:BackgroundProcessingEnabled").Should().BeTrue();
         hostConfig.GetValue<bool>("PersistMessageOptions:Enabled").Should().BeTrue();
-        hostConfig.GetValue<bool>("HealthOptions:Enabled").Should().BeFalse();
+        hostConfig.GetValue<bool>("HealthOptions:Enabled").Should().BeTrue();
+        hostConfig["MassTransitOptions:Transport"].Should().Be("RabbitMq");
         hostConfig.GetValue<bool>("ObservabilityOptions:UsePrometheusExporter").Should().BeTrue();
     }
 
