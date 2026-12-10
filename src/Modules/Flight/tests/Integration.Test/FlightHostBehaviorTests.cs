@@ -63,6 +63,7 @@ public sealed class FlightHostContainerFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
         await Task.WhenAll(
             _postgres.StartAsync(timeout.Token),
             _mongo.StartAsync(timeout.Token),
@@ -172,7 +173,11 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
         await using var host = factory.WithWebHostBuilder(web =>
         {
             web.UseSetting("MassTransitOptions:Transport", "InMemory");
-            web.UseSetting("ConnectionStrings:rabbitmq", $"amqp://127.0.0.1:{port}/");
+            web.ConfigureAppConfiguration(config =>
+                config.AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["ConnectionStrings:rabbitmq"] = $"amqp://127.0.0.1:{port}/" }
+                )
+            );
             web.ConfigureServices(services =>
                 services.PostConfigure<MassTransitHostOptions>(options =>
                     options.StartTimeout = TimeSpan.FromSeconds(10)
