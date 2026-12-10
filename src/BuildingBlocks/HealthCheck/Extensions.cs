@@ -14,7 +14,7 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
-    private const string RabbitMqConnectionKey = "rabbitmq-health";
+    private const string RabbitMqFactoryKey = "rabbitmq-health";
 
     public static IServiceCollection AddCustomHealthCheck(this IServiceCollection services)
     {
@@ -44,12 +44,18 @@ public static class Extensions
 
             if (!string.IsNullOrEmpty(rabbitMqConnectionString))
             {
-                services.AddKeyedSingleton<IConnection>(
-                    RabbitMqConnectionKey,
-                    (_, _) => new ConnectionFactory { Uri = new Uri(rabbitMqConnectionString) }
-                        .CreateConnectionAsync().GetAwaiter().GetResult()
+                services.AddKeyedSingleton<IConnectionFactory>(
+                    RabbitMqFactoryKey,
+                    (_, _) => new ConnectionFactory
+                    {
+                        Uri = new Uri(rabbitMqConnectionString),
+                        AutomaticRecoveryEnabled = false,
+                    }
                 );
-                healthChecksBuilder.AddRabbitMQ(sp => sp.GetRequiredKeyedService<IConnection>(RabbitMqConnectionKey));
+                services.AddSingleton(sp =>
+                    new RabbitMqHealthConnection(sp.GetRequiredKeyedService<IConnectionFactory>(RabbitMqFactoryKey))
+                );
+                healthChecksBuilder.AddRabbitMQ(sp => sp.GetRequiredService<RabbitMqHealthConnection>().GetConnectionAsync());
             }
 
             if (!string.IsNullOrEmpty(mongoConnectionString))
