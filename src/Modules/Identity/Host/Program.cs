@@ -30,7 +30,7 @@ app.UseCorrelationId();
 app.UseIdentityModules();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseServiceDefaults();
+app.UseServiceDefaults(includeReadinessInLegacyHealth: !app.Environment.IsDevelopment());
 
 app.MapMinimalEndpoints();
 

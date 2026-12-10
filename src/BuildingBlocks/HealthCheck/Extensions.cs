@@ -113,12 +113,22 @@ public static class Extensions
         return services;
     }
 
-    public static WebApplication UseCustomHealthCheck(this WebApplication app, bool mapReadiness = true)
+    public static WebApplication UseCustomHealthCheck(
+        this WebApplication app,
+        bool mapReadiness = true,
+        bool includeReadinessInLegacyHealth = false
+    )
     {
         if (app.Services.GetService<HealthCheckService>() is null)
             return app;
 
-        app.MapHealthChecks(HealthEndpointPath, new HealthCheckOptions { Predicate = r => !r.Tags.Contains("ready") });
+        app.MapHealthChecks(
+            HealthEndpointPath,
+            new HealthCheckOptions
+            {
+                Predicate = check => includeReadinessInLegacyHealth || !check.Tags.Contains("ready"),
+            }
+        );
         var live = new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") };
         app.MapHealthChecks(AlivenessEndpointPath, live);
         app.MapHealthChecks("/health/live", live);

@@ -42,7 +42,7 @@ var app = builder.Build();
 
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseServiceDefaults();
+app.UseServiceDefaults(includeReadinessInLegacyHealth: !app.Environment.IsDevelopment());
 app.UseCustomProblemDetails(error => error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null);
 app.UseCorrelationId();
 

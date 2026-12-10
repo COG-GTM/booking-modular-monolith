@@ -51,6 +51,8 @@ public sealed class PassengerHostReadinessTests : IAsyncLifetime
 
         using var notReady = await http.GetAsync("/health/ready", token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, notReady.StatusCode);
+        using var legacyHealth = await http.GetAsync("/health", token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, legacyHealth.StatusCode);
         var grpcNotReady = await health.CheckAsync(request, cancellationToken: token);
         Assert.Equal(HealthCheckResponse.Types.ServingStatus.NotServing, grpcNotReady.Status);
 
