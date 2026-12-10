@@ -257,8 +257,16 @@ cAdvisor is optional in the standalone project because it requires `/dev/kmsg`. 
 on a supported host, add `--profile cadvisor` before `up`. Set `CADVISOR_HOST_PORT` if its
 default port (8080) is already in use.
 
-Stop the standalone project with `down` using the same two files before switching back to the
-monolith or the infrastructure-only project: their infrastructure ports overlap. Do not combine
+Stop the standalone project before switching back to the monolith or the infrastructure-only
+project: their infrastructure ports overlap. Include the cAdvisor profile so `down` also stops
+and removes cAdvisor if it was started:
+
+```bash
+docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml \
+  -f deployments/docker-compose/docker-compose.services.yaml --profile cadvisor down
+```
+
+Do not combine
 the service overlay with the monolith or Booking-only overlay. The standalone project initializes
 its own PostgreSQL volume on first use, uses the hosts' own databases and enables one background
 processor per module. Keep one replica per host while processing is enabled. Its Identity volume
