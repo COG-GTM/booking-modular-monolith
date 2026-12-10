@@ -62,6 +62,7 @@ public class CreateBookingEndpoint : IMinimalEndpoint
             .WithApiVersionSet(builder.NewApiVersionSet("Booking").Build())
             .Produces<CreateBookingResponseDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status504GatewayTimeout)
             .WithSummary("Create Booking")
             .WithDescription("Create Booking")
             .WithOpenApi()
