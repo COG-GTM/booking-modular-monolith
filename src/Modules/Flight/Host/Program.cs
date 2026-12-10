@@ -18,7 +18,7 @@ public sealed class Program
 
         builder.AddServiceDefaults();
         builder.Services.AddJwt();
-        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddHttpEventDispatching();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
         builder.Services.AddCustomVersioning();
         builder.Services.AddProblemDetails();

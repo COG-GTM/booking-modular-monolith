@@ -57,7 +57,9 @@ public class FlightHostTests
         discovery.SigningKeys.Add(key);
 
         var broker = new Uri(rabbit.GetConnectionString());
-        var published = new TaskCompletionSource<SeatReserved>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var published = new TaskCompletionSource<(SeatReserved Message, string? CorrelationId)>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         var subscriber = Bus.Factory.CreateUsingRabbitMq(config =>
         {
             config.Host(broker);
@@ -67,7 +69,8 @@ public class FlightHostTests
                 {
                     endpoint.Handler<SeatReserved>(context =>
                     {
-                        published.TrySetResult(context.Message);
+                        context.Headers.TryGetHeader("CorrelationId", out var correlationId);
+                        published.TrySetResult((context.Message, correlationId?.ToString()));
                         return Task.CompletedTask;
                     });
                 }
@@ -150,15 +153,16 @@ public class FlightHostTests
             );
             Assert.Equal(InitialData.Seats.Count, seats.SeatDtos.Count);
             var seatToReserve = InitialData.Seats.First();
+            var correlationId = Guid.NewGuid();
             var reservation = await flight.ReserveSeatAsync(
                 new ReserveSeatRequest { FlightId = flightId, SeatNumber = seatToReserve.SeatNumber.Value },
+                headers: new Grpc.Core.Metadata { { "correlationid", correlationId.ToString() } },
                 cancellationToken: cancellationToken
             );
             Assert.Equal(seatToReserve.Id.Value.ToString(), reservation.Id);
-            Assert.Equal(
-                Guid.Parse(reservation.Id),
-                (await published.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken)).Id
-            );
+            var publishedSeat = await published.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            Assert.Equal(Guid.Parse(reservation.Id), publishedSeat.Message.Id);
+            Assert.Equal(correlationId.ToString(), publishedSeat.CorrelationId);
         }
         finally
         {
