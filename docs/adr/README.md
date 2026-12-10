@@ -12,6 +12,7 @@ These records define the target architecture and implementation decisions for th
 | [0013](0013-per-service-database-and-outbox-isolation.md) | Per-service database, outbox/inbox, and MongoDB read-store isolation (AB-492) | Proposed |
 | [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
 | [0020](0020-focused-building-blocks-packages.md) | Focused BuildingBlocks packages | Proposed |
+| [0022](0022-standalone-flight-host.md) | Standalone Flight host | Proposed |
 | [0026](0026-versioned-integration-event-package.md) | Versioned integration-event NuGet package | Proposed |
 
 ARB ticket: **TO BE CREATED**. The final epic PR to main waits for ARB sign-off; foundation work may proceed on the integration branch.

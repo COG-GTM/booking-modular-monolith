@@ -364,6 +364,7 @@ services:
       - RabbitMqOptions__HostName=rabbitmq
       - RabbitMqOptions__UserName=guest
       - RabbitMqOptions__Password=guest
+      - Modules__Flight__BackgroundProcessingEnabled=${MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED:-true}
       # Tokens are issued for the public gateway URL; the monolith reads its own discovery document internally.
       - AuthOptions__IssuerUri=http://localhost:5100
       - Jwt__Authority=http://localhost:5100
@@ -372,6 +373,37 @@ services:
       booking:
         aliases:
           - booking-modular-monolith
+
+  #######################################################
+  #  Standalone Flight (opt-in; monolith keeps ownership by default)
+  #######################################################
+  flight-service:
+    profiles: [flight]
+    build:
+      context: ../../
+      dockerfile: src/Modules/Flight/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5200:5200"
+      - "127.0.0.1:5201:5201"
+    environment:
+      PostgresOptions__ConnectionStrings__Flight: "Host=postgres;Port=5432;Database=flight_service;Username=flight_service_user;Password=flight_service_pass"
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+      Jwt__Authority: http://localhost:5100
+      Jwt__MetadataAddress: http://booking-modular-monolith/.well-known/openid-configuration
+      Modules__Flight__BackgroundProcessingEnabled: ${FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED:-false}
+    depends_on:
+      - postgres
+      - mongo
+      - rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5200 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r line <&3 && [[ \"$$line\" == \"HTTP/1.1 200 \"* ]]'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - booking
 
   #######################################################
   #  booking-gateway (YARP) - single public ingress
@@ -392,7 +424,7 @@ services:
       - Jwt__Authority=http://localhost:5100
       # Strangler-fig cutover is config-only, e.g. move /api/{version}/flight to an extracted host:
       # - ReverseProxy__Routes__flight-api__ClusterId=flight-service
-      # - ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service
+      # - ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service:5200
     depends_on:
       - booking_modular_monolith
     healthcheck:
