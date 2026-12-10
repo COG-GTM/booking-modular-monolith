@@ -355,7 +355,8 @@ services:
       - 3000:443
     volumes:
       - ~/.aspnet/https:/https:ro
-      - identity-keys:/identity-keys
+      # Uncomment only when opting the monolith into Identity key sharing.
+      # - identity-keys:/identity-keys
     environment:
       - ASPNETCORE_ENVIRONMENT=docker
       - ASPNETCORE_Kestrel__Endpoints__Https__Url=https://0.0.0.0:443
