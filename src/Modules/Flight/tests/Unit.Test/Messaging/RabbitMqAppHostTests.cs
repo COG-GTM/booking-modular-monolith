@@ -22,6 +22,11 @@ public class RabbitMqAppHostTests
             .Annotations.OfType<ContainerMountAnnotation>()
             .Where(mount => mount.Target == "/var/lib/rabbitmq");
         var lifetimes = rabbitmq.Annotations.OfType<ContainerLifetimeAnnotation>();
+        var environment = new EnvironmentCallbackContext(builder.ExecutionContext, rabbitmq);
+        foreach (var annotation in rabbitmq.Annotations.OfType<EnvironmentCallbackAnnotation>().ToArray())
+        {
+            await annotation.Callback(environment);
+        }
 
         if (publish)
         {
@@ -30,11 +35,13 @@ public class RabbitMqAppHostTests
             volume.Type.Should().Be(ContainerMountType.Volume);
             volume.IsReadOnly.Should().BeFalse();
             lifetimes.Should().ContainSingle().Which.Lifetime.Should().Be(ContainerLifetime.Persistent);
+            environment.EnvironmentVariables.Should().Contain("RABBITMQ_NODENAME", "rabbit@localhost");
         }
         else
         {
             dataMounts.Should().BeEmpty();
             lifetimes.Should().NotContain(annotation => annotation.Lifetime == ContainerLifetime.Persistent);
+            environment.EnvironmentVariables.Should().NotContainKey("RABBITMQ_NODENAME");
         }
     }
 }
