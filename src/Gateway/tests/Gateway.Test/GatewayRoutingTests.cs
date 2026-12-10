@@ -239,7 +239,7 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
         using var request = new HttpRequestMessage(HttpMethod.Post, "/grpc.health.v1.Health/Check");
         request.Headers.Add("traceparent", $"00-{probeTrace}-{ActivitySpanId.CreateRandom()}-01");
         using var probe = await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.NotFound, probe.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
 
         var ordinaryTrace = ActivityTraceId.CreateRandom();
         using var ordinaryRequest = new HttpRequestMessage(HttpMethod.Get, "/");
