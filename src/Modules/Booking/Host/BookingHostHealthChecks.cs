@@ -7,9 +7,6 @@ internal static class BookingHostHealthChecks
 {
     public static void AddBookingHostReadiness(this IServiceCollection services)
     {
-#pragma warning disable EXTEXP0001
-        services.AddHttpClient<EventStoreHttpHealthCheck>().RemoveAllResilienceHandlers();
-#pragma warning restore EXTEXP0001
         services
             .AddHealthChecks()
             .AddModuleMongoReadiness(nameof(Booking), "booking-mongo", "booking-ready")
@@ -20,11 +17,6 @@ internal static class BookingHostHealthChecks
                         nameof(Booking)
                     ) ?? throw new InvalidOperationException("The Booking outbox connection string is required."),
                 name: "booking-outbox",
-                tags: ["booking-ready", "ready"],
-                timeout: TimeSpan.FromSeconds(2)
-            )
-            .AddCheck<EventStoreHttpHealthCheck>(
-                "booking-eventstore",
                 tags: ["booking-ready", "ready"],
                 timeout: TimeSpan.FromSeconds(2)
             );

@@ -1,7 +1,7 @@
 using EventStore.Client;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace Booking.Host;
+namespace Booking.Extensions.Infrastructure;
 
 internal sealed class EventStoreHttpHealthCheck(HttpClient client, EventStoreClientSettings eventStore) : IHealthCheck
 {
