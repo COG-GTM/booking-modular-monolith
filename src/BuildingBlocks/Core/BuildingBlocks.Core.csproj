@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Booking.Contracts.Messages" Version="[1.0.0]" />
     <PackageReference Include="MediatR" Version="14.0.0" />
     <PackageReference Include="MassTransit.Abstractions" Version="8.5.8" />
     <PackageReference Include="Google.Protobuf" Version="3.33.5" />

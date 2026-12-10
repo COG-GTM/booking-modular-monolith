@@ -130,6 +130,8 @@
 
 ### Microservices migration (AB-488)
 
+Clients should call the YARP [API gateway](src/Gateway) (`http://localhost:5100` in docker-compose and Aspire), which forwards every route to the monolith and validates JWTs at the edge ([ADR 0010](docs/adr/0010-yarp-api-gateway-single-ingress.md)). Moving a module's routes to another host is a config-only change, e.g. `ReverseProxy__Routes__flight-api__ClusterId=flight-service` plus `ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service`.
+
 The monolith remains the current deployment. See the [proposed target architecture and migration diagrams](docs/architecture/target-architecture.md), [target-state diagram (SVG)](assets/booking-microservices-target.svg), and [architecture decision records](docs/adr/README.md) for the phased extraction of Identity, Flight, Passenger and Booking.
 
 See [Shared BuildingBlocks packages](docs/building-blocks.md) to select and pack the shared libraries for a service.

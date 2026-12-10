@@ -8,3 +8,5 @@ public interface IEventDelivery
 
     Task ScheduleAsync(IInternalCommand command, CancellationToken cancellationToken);
 }
+
+public interface IEventDelivery<TModule> : IEventDelivery { }

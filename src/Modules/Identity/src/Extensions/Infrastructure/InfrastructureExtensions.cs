@@ -1,6 +1,7 @@
 using BuildingBlocks.Core;
 using BuildingBlocks.EFCore;
 using BuildingBlocks.Mapster;
+using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.Web;
 using FluentValidation;
 using Identity.Data;
@@ -11,17 +12,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Identity.Extensions.Infrastructure;
 
-
 public static class InfrastructureExtensions
 {
     public static WebApplicationBuilder AddIdentityModules(this WebApplicationBuilder builder)
     {
-        builder.Services.AddScoped<IEventMapper, IdentityEventMapper>();
         builder.AddMinimalEndpoints(assemblies: typeof(IdentityRoot).Assembly);
         builder.Services.AddValidatorsFromAssembly(typeof(IdentityRoot).Assembly);
         builder.Services.AddCustomMapster(typeof(IdentityRoot).Assembly);
         builder.AddCustomDbContext<IdentityContext>(nameof(Identity));
-        builder.Services.AddScoped<IDataSeeder, IdentityDataSeeder>();
+        builder.AddPersistMessageProcessor<IdentityRoot>(nameof(Identity));
+        builder.Services.AddModuleEventDispatcher<IdentityRoot, IdentityEventMapper>();
+        builder.Services.AddDataSeeder<IdentityContext, IdentityDataSeeder>();
         builder.AddCustomIdentityServer();
 
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -34,12 +35,12 @@ public static class InfrastructureExtensions
         return builder;
     }
 
-
     public static WebApplication UseIdentityModules(this WebApplication app)
     {
         app.UseForwardedHeaders();
         app.UseIdentityServer();
         app.UseMigration<IdentityContext>();
+        app.UsePersistMessageMigration<IdentityRoot>();
 
         return app;
     }

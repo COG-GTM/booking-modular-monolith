@@ -1,13 +1,17 @@
+using Booking;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
 using BuildingBlocks.OpenApi;
-using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Figgle.Fonts;
+using Flight;
+using Grpc.AspNetCore.HealthChecks;
+using Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Passenger;
 
 namespace Api.Extensions;
 
@@ -23,18 +27,21 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
         builder.Services.AddTransient<AuthHeaderHandler>();
-        builder.AddPersistMessageProcessor();
 
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddControllers();
         builder.Services.AddAspnetOpenApi();
         builder.Services.AddCustomVersioning();
-        builder.Services.AddHttpEventDispatching();
+        builder.Services.AddHttpContextAccessor();
 
         builder.Services.AddCustomMassTransit(
             builder.Environment,
             TransportType.InMemory,
-            AppDomain.CurrentDomain.GetAssemblies()
+            builder.Configuration,
+            typeof(FlightRoot).Assembly,
+            typeof(IdentityRoot).Assembly,
+            typeof(PassengerRoot).Assembly,
+            typeof(BookingRoot).Assembly
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
@@ -43,6 +50,10 @@ public static class SharedInfrastructureExtensions
         {
             options.Interceptors.Add<GrpcExceptionInterceptor>();
         });
+        builder.Services.AddGrpcHealthChecks();
+        builder.Services.PostConfigure<GrpcHealthChecksOptions>(options =>
+            options.Services.Map(string.Empty, check => !check.Tags.Contains("booking-ready"))
+        );
 
         builder.Services.AddEasyCaching(options =>
         {

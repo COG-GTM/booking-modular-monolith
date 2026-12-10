@@ -1,6 +1,7 @@
 syntax = "proto3";
 
-package bookingFlight;
+// V1 retains the deployed RPC path.
+package flight;
 import "google/protobuf/timestamp.proto";
 
 service FlightGrpcService {

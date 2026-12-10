@@ -6,6 +6,7 @@ using BuildingBlocks.Mongo;
 using BuildingBlocks.Web;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.Extensions.Infrastructure;
@@ -14,15 +15,16 @@ public static class InfrastructureExtensions
 {
     public static WebApplicationBuilder AddBookingModules(this WebApplicationBuilder builder)
     {
-        builder.Services.AddScoped<IEventMapper, BookingEventMapper>();
         builder.AddMinimalEndpoints(assemblies: typeof(BookingRoot).Assembly);
         builder.Services.AddValidatorsFromAssembly(typeof(BookingRoot).Assembly);
         builder.Services.AddCustomMapster(typeof(BookingRoot).Assembly);
-        builder.AddMongoDbContext<BookingReadDbContext>();
+        builder.Services.AddModuleEventDispatcher<BookingRoot, BookingEventMapper>();
+        builder.AddMongoDbContext<BookingReadDbContext>(nameof(Booking));
 
         // ref: https://github.com/oskardudycz/EventSourcing.NetCore/tree/main/Sample/EventStoreDB/ECommerce
-        builder.Services.AddEventStore(builder.Configuration, typeof(BookingRoot).Assembly)
-            .AddEventStoreDBSubscriptionToAll();
+        builder
+            .Services.AddEventStore(builder.Configuration, typeof(BookingRoot).Assembly)
+            .AddEventStoreDBSubscriptionToAll(moduleName: nameof(Booking));
 
         builder.Services.AddGrpcClients();
 
@@ -31,9 +33,13 @@ public static class InfrastructureExtensions
         return builder;
     }
 
-
     public static WebApplication UseBookingModules(this WebApplication app)
     {
+        app.MapHealthChecks(
+            "/health/ready",
+            new HealthCheckOptions { Predicate = check => check.Tags.Contains("booking-ready") }
+        );
+
         return app;
     }
 }

@@ -8,7 +8,7 @@ focused references; it does not include test tooling.
 | Package suffix | Purpose | Direct shared project dependencies |
 | --- | --- | --- |
 | Core | CQRS, event contracts and dispatch, aggregate bases, paging | — |
-| Contracts | Existing integration event DTOs | Core |
+| Contracts | Compatibility reference; event DTOs live in `Booking.Contracts.Messages` | Core |
 | EFCore | Relational contexts, seeding and PostgreSQL integration | Core, Web |
 | Mongo | MongoDB contexts and repositories | Core, Web |
 | EventStoreDB | Streams, projections, subscriptions and checkpoints | Core, Exception, Web |
@@ -35,13 +35,13 @@ it does not depend on RabbitMQ, ASP.NET Core, or a database.
 
 ## Composing event dispatch
 
-Register each module's mapper as a scoped `IEventMapper`. `AddEventDispatching()` consumes the
-registered collection and uses the first mapper that matches; a host can register one module or none.
-For HTTP dispatch, use `AddHttpEventDispatching()` to add the existing correlation and user headers.
-`AddPersistMessageProcessor()` supplies the monolith's PostgreSQL `IEventDelivery`. Other hosts can
-register a scoped `IEventDelivery` without depending on the processor. Unmapped events need no delivery
-registration, but trying to publish or schedule a mapped message without one throws rather than
-silently discarding it.
+Use `AddModuleEventDispatcher<TModule, TEventMapper>()` to bind a scoped mapper to a module.
+`AddPersistMessageProcessor<TModule>()` provides the module's PostgreSQL `IEventDelivery<TModule>`
+in the monolith; other hosts can register their own scoped delivery adapter without referencing the
+processor. For untyped dispatch, `AddEventDispatching()` can use a collection of scoped
+`IEventMapper` implementations and an `IEventDelivery`. For HTTP dispatch,
+`AddHttpEventDispatching()` adds correlation and user headers. Unmapped events need no delivery
+registration, but publishing or scheduling a mapped message without one throws.
 
 ## Pack and use a local feed
 
@@ -66,6 +66,7 @@ and your configured upstream source for third-party packages, for example:
 ```sh
 dotnet restore path/to/Service.csproj \
   --source /absolute/path/to/booking-modular-monolith/artifacts/packages \
+  --source /absolute/path/to/booking-modular-monolith/nuget-feed \
   --source https://api.nuget.org/v3/index.json
 dotnet build path/to/Service.csproj --no-restore
 ```

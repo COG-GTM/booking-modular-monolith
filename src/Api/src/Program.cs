@@ -1,5 +1,7 @@
 using Api.Extensions;
+using Booking;
 using Booking.Extensions.Infrastructure;
+using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.Web;
 using Flight.Extensions.Infrastructure;
 using Identity.Extensions.Infrastructure;
@@ -12,7 +14,9 @@ builder.AddSharedInfrastructure();
 builder.AddFlightModules();
 builder.AddIdentityModules();
 builder.AddPassengerModules();
+builder.AddPersistMessageProcessor<BookingRoot>(nameof(Booking));
 builder.AddBookingModules();
+builder.Services.AddHttpEventDispatching();
 
 var app = builder.Build();
 
@@ -23,7 +27,9 @@ app.UseAuthorization();
 app.UseFlightModules();
 app.UseIdentityModules();
 app.UsePassengerModules();
+app.UsePersistMessageMigration<BookingRoot>(ensureDatabaseCreated: true);
 app.UseBookingModules();
+app.MapGrpcHealthChecksService();
 
 app.UserSharedInfrastructure();
 app.MapMinimalEndpoints();

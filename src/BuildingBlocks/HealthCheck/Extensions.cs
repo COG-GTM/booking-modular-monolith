@@ -15,6 +15,12 @@ public static class Extensions
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
 
+    public static IServiceCollection AddCustomHealthCheck(this IServiceCollection services)
+    {
+        using var provider = services.BuildServiceProvider();
+        return services.AddCustomHealthCheck(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build());
+    }
+
     public static IServiceCollection AddCustomHealthCheck(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -50,20 +56,31 @@ public static class Extensions
                     clientFactory: _ => new MongoClient(mongoConnectionString),
                     name: "MongoDB-Health",
                     failureStatus: HealthStatus.Unhealthy,
-                    timeout: TimeSpan.FromSeconds(10));
+                    timeout: TimeSpan.FromSeconds(10)
+                );
             }
 
             if (!string.IsNullOrEmpty(postgresConnectionString))
-                healthChecksBuilder.AddNpgSql(postgresConnectionString);
+                healthChecksBuilder.AddNpgSql(postgresConnectionString, name: "Postgres-Health");
+
+            foreach (var database in configuration.GetSection("PostgresOptions:ConnectionStrings").GetChildren())
+            {
+                if (!string.IsNullOrWhiteSpace(database.Value))
+                {
+                    healthChecksBuilder.AddNpgSql(database.Value, name: $"Postgres-{database.Key}-Health");
+                }
+            }
 
             if (!string.IsNullOrEmpty(eventStoreConnectionString))
                 healthChecksBuilder.AddEventStore(eventStoreConnectionString);
 
-            services.AddHealthChecksUI(setup =>
-                                       {
-                                           setup.SetEvaluationTimeInSeconds(60); // time in seconds between check
-                                           setup.AddHealthCheckEndpoint($"Self Check - {appOptions.Name}", HealthEndpointPath);
-                                       }).AddInMemoryStorage();
+            services
+                .AddHealthChecksUI(setup =>
+                {
+                    setup.SetEvaluationTimeInSeconds(60); // time in seconds between check
+                    setup.AddHealthCheckEndpoint($"Self Check - {appOptions.Name}", HealthEndpointPath);
+                })
+                .AddInMemoryStorage();
         }
 
         return services;
@@ -75,11 +92,14 @@ public static class Extensions
 
         if (app.Environment.IsDevelopment())
         {
-            app.MapHealthChecks(HealthEndpointPath);
-            app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
-            {
-                Predicate = r => r.Tags.Contains("live"),
-            });
+            app.MapHealthChecks(
+                HealthEndpointPath,
+                new HealthCheckOptions { Predicate = r => !r.Tags.Contains("ready") }
+            );
+            app.MapHealthChecks(
+                AlivenessEndpointPath,
+                new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") }
+            );
         }
 
         if (healthOptions.Enabled)

@@ -6,9 +6,12 @@ WORKDIR /src
 COPY .editorconfig .
 COPY global.json .
 COPY Directory.Build.props .
+COPY NuGet.Config .
+COPY nuget-feed ./nuget-feed
 
 # Copy shared projects and module project files for restore.
 COPY src/BuildingBlocks/ src/BuildingBlocks/
+COPY src/Contracts/Grpc/Booking.Grpc.Contracts.csproj src/Contracts/Grpc/
 COPY src/Modules/Booking/src/Booking.csproj src/Modules/Booking/src/
 COPY src/Modules/Flight/src/Flight.csproj src/Modules/Flight/src/
 COPY src/Modules/Identity/src/Identity.csproj src/Modules/Identity/src/
