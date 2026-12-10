@@ -36,15 +36,19 @@ public static class Extensions
             var eventStoreConnectionString = configuration["EventStoreOptions:ConnectionString"];
             var mongoConnectionString = configuration["MongoOptions:ConnectionString"];
             var rabbitMq = configuration.GetSection("RabbitMqOptions");
+            var rabbitMqConnectionString = configuration.GetConnectionString("rabbitmq");
 
-            if (!string.IsNullOrEmpty(rabbitMq["HostName"]))
+            if (string.IsNullOrEmpty(rabbitMqConnectionString) && !string.IsNullOrEmpty(rabbitMq["HostName"]))
+                rabbitMqConnectionString = $"amqp://{rabbitMq["UserName"]}:{rabbitMq["Password"]}@{rabbitMq["HostName"]}";
+
+            if (!string.IsNullOrEmpty(rabbitMqConnectionString))
             {
                 healthChecksBuilder.AddRabbitMQ(
                     serviceProvider =>
                     {
                         var factory = new ConnectionFactory
                         {
-                            Uri = new Uri($"amqp://{rabbitMq["UserName"]}:{rabbitMq["Password"]}@{rabbitMq["HostName"]}"),
+                            Uri = new Uri(rabbitMqConnectionString),
                         };
                         return factory.CreateConnectionAsync();
                     });
