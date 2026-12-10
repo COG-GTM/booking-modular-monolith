@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Api.Extensions;
 using Booking.Extensions.Infrastructure;
 using Flight;
@@ -18,7 +19,7 @@ namespace Integration.Test.Messaging;
 public class ApiGrpcHealthRegistrationTests
 {
     [Fact]
-    public void Provider_registrations_do_not_include_booking_upstreams_in_the_unnamed_probe()
+    public async Task Provider_registrations_do_not_include_booking_upstreams_in_the_unnamed_probe()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "test" });
         builder.Configuration.AddInMemoryCollection(
@@ -33,7 +34,7 @@ public class ApiGrpcHealthRegistrationTests
         builder.AddFlightModules();
         builder.AddPassengerModules();
         builder.Services.AddGrpcClients();
-        using var provider = builder.Services.BuildServiceProvider();
+        await using var provider = builder.Services.BuildServiceProvider();
 
         var mappings = provider.GetRequiredService<IOptions<GrpcHealthChecksOptions>>().Value.Services;
         var unnamed = mappings.Single(mapping => mapping.Name.Length == 0).HealthCheckPredicate;
