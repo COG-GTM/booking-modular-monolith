@@ -37,7 +37,10 @@ public static class SharedInfrastructureExtensions
             builder.Environment,
             TransportType.InMemory,
             builder.Configuration,
-            AppDomain.CurrentDomain.GetAssemblies()
+            typeof(FlightRoot).Assembly,
+            typeof(IdentityRoot).Assembly,
+            typeof(PassengerRoot).Assembly,
+            typeof(BookingRoot).Assembly
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
