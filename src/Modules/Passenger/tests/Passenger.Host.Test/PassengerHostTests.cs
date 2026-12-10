@@ -113,9 +113,9 @@ public sealed class PassengerHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Does_not_register_the_consumer_when_background_processing_is_disabled()
+    public async Task Does_not_register_the_consumer_by_default()
     {
-        await using var host = CreateHost(backgroundProcessingEnabled: false);
+        await using var host = CreateHost();
         using var http = host.CreateClient();
 
         using var response = await http.GetAsync("/health/ready");
@@ -123,7 +123,7 @@ public sealed class PassengerHostTests : IAsyncLifetime
         Assert.Null(host.Services.GetService<RegisterNewUserHandler>());
     }
 
-    private WebApplicationFactory<Program> CreateHost(bool backgroundProcessingEnabled)
+    private WebApplicationFactory<Program> CreateHost(bool? backgroundProcessingEnabled = null)
     {
         var postgres = new Npgsql.NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
         {
@@ -135,7 +135,8 @@ public sealed class PassengerHostTests : IAsyncLifetime
             builder.UseSetting("PostgresOptions:ConnectionStrings:Passenger", postgres.ConnectionString);
             builder.UseSetting("MongoOptions:ConnectionString", _mongo.GetConnectionString());
             builder.UseSetting("ConnectionStrings:rabbitmq", _rabbit.GetConnectionString());
-            builder.UseSetting("Modules:Passenger:BackgroundProcessingEnabled", backgroundProcessingEnabled.ToString());
+            if (backgroundProcessingEnabled is { } enabled)
+                builder.UseSetting("Modules:Passenger:BackgroundProcessingEnabled", enabled.ToString());
             builder.UseSetting("PersistMessageOptions:Interval", "1");
             builder.ConfigureTestServices(services =>
             {
