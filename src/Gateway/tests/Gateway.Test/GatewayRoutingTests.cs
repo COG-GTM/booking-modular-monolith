@@ -110,7 +110,7 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/connect/token", false)]
-    [InlineData("/.well-known/openid-configuration", false)]
+    [InlineData("/.well-known/webfinger", false)]
     [InlineData("/api/v1/flight/get-available-flights", true)]
     [InlineData("/openapi/v1.json", false)]
     public async Task routes_preserve_the_public_host_for_generated_urls(string path, bool authenticated)
