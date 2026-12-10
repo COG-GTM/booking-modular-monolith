@@ -1,4 +1,5 @@
 using System.Net;
+using Api.Extensions;
 using Booking.Extensions.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -11,6 +12,37 @@ namespace Integration.Test.Booking.Features;
 
 public class BookingReadinessTests
 {
+    [Theory]
+    [InlineData("ConnectionStrings:identity", "identity-postgres")]
+    [InlineData("ConnectionStrings:booking-persist-message", "booking-outbox")]
+    public async Task Monolith_postgres_checks_are_used_by_readiness_but_not_liveness(
+        string configKey,
+        string checkName
+    )
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["AppOptions:Name"] = "Booking";
+        builder.Configuration["HealthOptions:Enabled"] = "false";
+        builder.Configuration["MassTransitOptions:Transport"] = "InMemory";
+        builder.Configuration[configKey] = "Host=127.0.0.1;Port=1;Database=booking;Username=booking";
+        builder.AddSharedInfrastructure();
+
+        await using var app = builder.Build();
+        app.UserSharedInfrastructure();
+        app.UseBookingModules(includeHostReadiness: true);
+        await app.StartAsync();
+
+        var options = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>();
+        var check = Assert.Single(options.Value.Registrations, registration => registration.Name == checkName);
+        Assert.Contains("ready", check.Tags);
+        using var client = app.GetTestClient();
+        using var readiness = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
+        using var liveness = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, liveness.StatusCode);
+    }
+
     [Theory]
     [InlineData(null, null, false)]
     [InlineData("esdb://eventstore.test:2114", null, true)]

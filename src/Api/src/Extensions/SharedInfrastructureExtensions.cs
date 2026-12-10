@@ -23,6 +23,7 @@ public static class SharedInfrastructureExtensions
         Console.WriteLine(FiggleFonts.Standard.Render(appOptions.Name));
 
         builder.AddServiceDefaults();
+        AddMonolithPostgresReadiness(builder);
 
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
@@ -62,6 +63,24 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddProblemDetails();
 
         return builder;
+    }
+
+    private static void AddMonolithPostgresReadiness(WebApplicationBuilder builder)
+    {
+        var checks = builder.Services.AddHealthChecks();
+        var identity = BuildingBlocks.EFCore.Extensions.ResolvePostgresConnectionString(
+            builder.Configuration,
+            nameof(Identity)
+        );
+        if (!string.IsNullOrWhiteSpace(identity))
+            checks.AddNpgSql(identity, name: "identity-postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
+
+        var bookingOutbox = BuildingBlocks.PersistMessageProcessor.Extensions.ResolvePersistMessageConnectionString(
+            builder.Configuration,
+            nameof(Booking)
+        );
+        if (!string.IsNullOrWhiteSpace(bookingOutbox))
+            checks.AddNpgSql(bookingOutbox, name: "booking-outbox", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
     }
 
     public static WebApplication UserSharedInfrastructure(this WebApplication app)
