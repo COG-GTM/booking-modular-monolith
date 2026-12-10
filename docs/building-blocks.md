@@ -92,6 +92,10 @@ feed, even though the public feed has a wildcard mapping.
 ```
 
 ```sh
-dotnet restore path/to/Service.csproj --configfile path/to/NuGet.Config
+dotnet restore path/to/Service.csproj --configfile path/to/NuGet.Config --packages path/to/.nuget/packages
 dotnet build path/to/Service.csproj --no-restore
 ```
+
+NuGet does not check source mappings for packages already in its global cache. Start with an empty,
+isolated packages directory for the standalone consumer using `--packages` as above or
+`NUGET_PACKAGES`, so restore applies the configured mappings.
