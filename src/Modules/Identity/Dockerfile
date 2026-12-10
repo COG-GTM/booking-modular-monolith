@@ -18,5 +18,6 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=builder /app/publish .
 ENV ASPNETCORE_HTTP_PORTS=8080
+ENV Jwt__MetadataAddress=http://localhost:8080/.well-known/openid-configuration
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Identity.Host.dll"]
