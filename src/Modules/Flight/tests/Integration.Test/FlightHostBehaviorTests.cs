@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using BuildingBlocks.Contracts.EventBus.Messages;
@@ -154,6 +155,43 @@ public sealed class FlightHostContainerFixture : IAsyncLifetime
 
 public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClassFixture<FlightHostContainerFixture>
 {
+    [Fact]
+    public async Task Host_remains_live_but_is_not_ready_when_rabbitmq_is_unreachable()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var unavailableBroker = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        unavailableBroker.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)unavailableBroker.LocalEndPoint!).Port;
+
+        var isolatedDb = await fixture.CreateDatabaseAsync($"flight_service_probes_{Guid.NewGuid():N}", timeout.Token);
+        await using var factory = fixture.CreateHostFactory(
+            isolatedDb,
+            $"flight_service_read_probes_{Guid.NewGuid():N}",
+            backgroundProcessingEnabled: false
+        );
+        await using var host = factory.WithWebHostBuilder(web =>
+        {
+            web.UseSetting("MassTransitOptions:Transport", "InMemory");
+            web.UseSetting("ConnectionStrings:rabbitmq", $"amqp://127.0.0.1:{port}/");
+            web.ConfigureServices(services =>
+                services.PostConfigure<MassTransitHostOptions>(options =>
+                    options.StartTimeout = TimeSpan.FromSeconds(10)
+                )
+            );
+        });
+        using var client = host.CreateClient();
+
+        var taggedReadiness = await host
+            .Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(check => check.Tags.Contains("ready"), timeout.Token);
+        Assert.Equal(HealthStatus.Healthy, taggedReadiness.Status);
+        Assert.Equal("Healthy", await client.GetStringAsync("/health/live", timeout.Token));
+
+        using var readiness = await client.GetAsync("/health/ready", timeout.Token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
+        Assert.Equal("Unhealthy", await readiness.Content.ReadAsStringAsync(timeout.Token));
+    }
+
     [Fact]
     public async Task Host_exposes_readiness_metrics_and_only_flight_grpc_health()
     {
