@@ -54,6 +54,24 @@ public class HealthCheckTests
     }
 
     [Fact]
+    public async Task RabbitMqConnectionIsDisposedWithTheServiceProviderSynchronously()
+    {
+        var factory = Substitute.For<IConnectionFactory>();
+        var connection = CreateOpenConnection();
+        factory.CreateConnectionAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(connection));
+
+        using (var provider = CreateRabbitMqProvider(factory))
+        {
+            var checks = provider.GetRequiredService<HealthCheckService>();
+            Assert.Equal(HealthStatus.Healthy, (await checks.CheckHealthAsync()).Entries["rabbitmq"].Status);
+            connection.DidNotReceive().Dispose();
+        }
+
+        connection.Received(1).Dispose();
+        await connection.DidNotReceive().DisposeAsync();
+    }
+
+    [Fact]
     public async Task RabbitMqProbeReplacesAndDisposesAClosedConnection()
     {
         var factory = Substitute.For<IConnectionFactory>();

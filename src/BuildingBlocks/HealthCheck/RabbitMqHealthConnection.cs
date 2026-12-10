@@ -2,7 +2,7 @@ using RabbitMQ.Client;
 
 namespace BuildingBlocks.HealthCheck;
 
-internal sealed class RabbitMqHealthConnection(IConnectionFactory factory) : IAsyncDisposable
+internal sealed class RabbitMqHealthConnection(IConnectionFactory factory) : IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
     private readonly SemaphoreSlim _gate = new(1);
@@ -30,6 +30,20 @@ internal sealed class RabbitMqHealthConnection(IConnectionFactory factory) : IAs
         }
     }
 
+    public void Dispose()
+    {
+        _gate.Wait();
+        try
+        {
+            _disposed = true;
+            DetachConnection()?.Dispose();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
@@ -46,10 +60,14 @@ internal sealed class RabbitMqHealthConnection(IConnectionFactory factory) : IAs
 
     private async ValueTask DisposeConnectionAsync()
     {
-        if (_connection is { } connection)
-        {
-            _connection = null;
+        if (DetachConnection() is { } connection)
             await connection.DisposeAsync().ConfigureAwait(false);
-        }
+    }
+
+    private IConnection? DetachConnection()
+    {
+        var connection = _connection;
+        _connection = null;
+        return connection;
     }
 }
