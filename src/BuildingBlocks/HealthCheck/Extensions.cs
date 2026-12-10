@@ -5,6 +5,7 @@ using BuildingBlocks.Mongo;
 using BuildingBlocks.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -36,9 +37,15 @@ public static class Extensions
                 .AddRabbitMQ(
                     serviceProvider =>
                     {
+                        var aspireConnectionString = serviceProvider
+                            .GetRequiredService<IConfiguration>()
+                            .GetConnectionString("rabbitmq");
+
                         var factory = new ConnectionFactory
                         {
-                            Uri = rabbitMqOptions.GetAmqpUri(),
+                            Uri = string.IsNullOrEmpty(aspireConnectionString)
+                                ? rabbitMqOptions.GetAmqpUri()
+                                : new Uri(aspireConnectionString),
                         };
                         return factory.CreateConnectionAsync();
                     });
