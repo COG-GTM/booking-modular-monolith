@@ -95,7 +95,8 @@ public sealed class FlightHostContainerFixture : IAsyncLifetime
     public WebApplicationFactory<FlightHostProgram> CreateHostFactory(
         string postgresConnectionString,
         string mongoDatabaseName,
-        bool backgroundProcessingEnabled
+        bool backgroundProcessingEnabled,
+        string? rabbitMqConnectionString = null
     )
     {
         var discovery = new OpenIdConnectConfiguration { Issuer = Issuer };
@@ -104,6 +105,7 @@ public sealed class FlightHostContainerFixture : IAsyncLifetime
         return new WebApplicationFactory<FlightHostProgram>().WithWebHostBuilder(web =>
         {
             web.UseEnvironment("Production");
+            web.UseSetting("ConnectionStrings:rabbitmq", rabbitMqConnectionString ?? RabbitMqUri.ToString());
             web.ConfigureAppConfiguration(config =>
                 config.AddInMemoryCollection(
                     new Dictionary<string, string?>
@@ -111,7 +113,6 @@ public sealed class FlightHostContainerFixture : IAsyncLifetime
                         ["PostgresOptions:ConnectionStrings:Flight"] = postgresConnectionString,
                         ["MongoOptions:ConnectionString"] = MongoConnectionString,
                         ["MongoOptions:Services:Flight:DatabaseName"] = mongoDatabaseName,
-                        ["ConnectionStrings:rabbitmq"] = RabbitMqUri.ToString(),
                         ["Jwt:Authority"] = Issuer,
                         ["Modules:Flight:BackgroundProcessingEnabled"] = backgroundProcessingEnabled.ToString(),
                         ["PersistMessageOptions:Interval"] = "1",
@@ -169,16 +170,12 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
         await using var factory = fixture.CreateHostFactory(
             isolatedDb,
             $"flight_service_read_probes_{Guid.NewGuid():N}",
-            backgroundProcessingEnabled: false
+            backgroundProcessingEnabled: false,
+            rabbitMqConnectionString: $"amqp://127.0.0.1:{port}/"
         );
         await using var host = factory.WithWebHostBuilder(web =>
         {
             web.UseSetting("MassTransitOptions:Transport", "InMemory");
-            web.ConfigureAppConfiguration(config =>
-                config.AddInMemoryCollection(
-                    new Dictionary<string, string?> { ["ConnectionStrings:rabbitmq"] = $"amqp://127.0.0.1:{port}/" }
-                )
-            );
             web.ConfigureServices(services =>
                 services.PostConfigure<MassTransitHostOptions>(options =>
                     options.StartTimeout = TimeSpan.FromSeconds(10)

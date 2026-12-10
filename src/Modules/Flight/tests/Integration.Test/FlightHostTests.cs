@@ -82,13 +82,13 @@ public class FlightHostTests
             await using var factory = new WebApplicationFactory<FlightHostProgram>().WithWebHostBuilder(web =>
             {
                 web.UseEnvironment("Production");
+                web.UseSetting("ConnectionStrings:rabbitmq", broker.ToString());
                 web.ConfigureAppConfiguration(config =>
                     config.AddInMemoryCollection(
                         new Dictionary<string, string?>
                         {
                             ["PostgresOptions:ConnectionStrings:Flight"] = postgres.GetConnectionString(),
                             ["MongoOptions:ConnectionString"] = mongo.GetConnectionString(),
-                            ["ConnectionStrings:rabbitmq"] = broker.ToString(),
                             ["Jwt:Authority"] = issuer,
                             ["PersistMessageOptions:Interval"] = "1",
                         }

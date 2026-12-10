@@ -8,6 +8,28 @@ namespace Unit.Test.Messaging;
 
 public class RabbitMqHealthFactoryTests
 {
+    [Fact]
+    public void Explicit_probe_configuration_takes_precedence_over_DI_configuration()
+    {
+        var explicitConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?> { ["ConnectionStrings:rabbitmq"] = "amqp://probe:5679/" }
+            )
+            .Build();
+        var hostConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?> { ["ConnectionStrings:rabbitmq"] = "amqp://host:5672/" }
+            )
+            .Build();
+        var services = new ServiceCollection().AddSingleton<IConfiguration>(hostConfiguration);
+        services.AddCustomHealthCheck(explicitConfiguration);
+
+        using var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredKeyedService<IConnectionFactory>("rabbitmq-health");
+        Assert.Equal("probe", factory.Uri.Host);
+        Assert.Equal(5679, factory.Uri.Port);
+    }
+
     [Theory]
     [InlineData(null, null, 5672, "/")]
     [InlineData("5679", "", 5679, "/")]
