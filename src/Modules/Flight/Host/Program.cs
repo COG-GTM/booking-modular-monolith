@@ -33,8 +33,11 @@ public sealed class Program
         );
         builder.AddFlightModules();
         builder.Services.PostConfigure<GrpcHealthChecksOptions>(options =>
-            options.Services.Map(string.Empty, check => IsReadyCheck(check.Name, check.Tags))
-        );
+        {
+            var flightService = FlightReflection.Descriptor.Services[0].FullName;
+            options.Services.Map(string.Empty, check => IsReadyCheck(check.Name, check.Tags));
+            options.Services.Map(flightService, check => IsReadyCheck(check.Name, check.Tags));
+        });
 
         var app = builder.Build();
 

@@ -196,6 +196,13 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
         using var readiness = await client.GetAsync("/health/ready", timeout.Token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
         Assert.Equal("Unhealthy", await readiness.Content.ReadAsStringAsync(timeout.Token));
+
+        using var channel = GrpcChannel.ForAddress(client.BaseAddress!, new GrpcChannelOptions { HttpClient = client });
+        var namedProbe = await new Health.HealthClient(channel).CheckAsync(
+            new HealthCheckRequest { Service = FlightReflection.Descriptor.Services[0].FullName },
+            cancellationToken: timeout.Token
+        );
+        Assert.Equal(HealthCheckResponse.Types.ServingStatus.NotServing, namedProbe.Status);
     }
 
     [Fact]
