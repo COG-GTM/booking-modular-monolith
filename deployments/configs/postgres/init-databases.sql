@@ -3,12 +3,14 @@
 -- and cannot connect to any other service's database.
 
 CREATE ROLE flight_user WITH LOGIN PASSWORD 'flight_pass';
+CREATE ROLE flight_service_user WITH LOGIN PASSWORD 'flight_service_pass';
 CREATE ROLE identity_user WITH LOGIN PASSWORD 'identity_pass';
 CREATE ROLE passenger_user WITH LOGIN PASSWORD 'passenger_pass';
 CREATE ROLE passenger_service_user WITH LOGIN PASSWORD 'passenger_service_pass';
 CREATE ROLE booking_user WITH LOGIN PASSWORD 'booking_pass';
 
 CREATE DATABASE flight_modular_monolith OWNER flight_user;
+CREATE DATABASE flight_service OWNER flight_service_user;
 CREATE DATABASE identity_modular_monolith OWNER identity_user;
 CREATE DATABASE passenger_modular_monolith OWNER passenger_user;
 CREATE DATABASE passenger_service OWNER passenger_service_user;
@@ -16,6 +18,9 @@ CREATE DATABASE booking_persist_message OWNER booking_user;
 
 REVOKE ALL ON DATABASE flight_modular_monolith FROM PUBLIC;
 GRANT ALL PRIVILEGES ON DATABASE flight_modular_monolith TO flight_user;
+
+REVOKE ALL ON DATABASE flight_service FROM PUBLIC;
+GRANT ALL PRIVILEGES ON DATABASE flight_service TO flight_service_user;
 
 REVOKE ALL ON DATABASE identity_modular_monolith FROM PUBLIC;
 GRANT ALL PRIVILEGES ON DATABASE identity_modular_monolith TO identity_user;
