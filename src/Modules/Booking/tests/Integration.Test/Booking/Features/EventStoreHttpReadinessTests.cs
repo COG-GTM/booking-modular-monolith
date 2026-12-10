@@ -87,6 +87,43 @@ public class EventStoreHttpReadinessTests
         Assert.Equal(new Uri(expectedAddress), address);
     }
 
+    [Fact]
+    public async Task EventStore_discovery_is_unhealthy_without_probing_a_node()
+    {
+        using var probe = new EventStoreProbe(HttpStatusCode.NoContent);
+        await using var host = new WebApplicationFactory<BookingProgram>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(Environments.Production);
+            builder.ConfigureAppConfiguration(
+                (_, configuration) =>
+                    configuration.AddInMemoryCollection(
+                        new Dictionary<string, string?>
+                        {
+                            ["ConnectionStrings:rabbitmq"] = "amqp://localhost",
+                            ["ConnectionStrings:eventstore"] = "esdb+discover://cluster.test:2113",
+                            ["EventStoreOptions:ConnectionString"] = "esdb://fallback.test:2114",
+                            ["Modules:Booking:BackgroundProcessingEnabled"] = "false",
+                            ["PersistMessageOptions:Enabled"] = "false",
+                        }
+                    )
+            );
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IModuleOutboxMigration<BookingRoot>>();
+                services.RemoveMassTransitHostedService();
+                services.AddHttpClient("EventStoreHttpHealthCheck").ConfigurePrimaryHttpMessageHandler(() => probe);
+            });
+        });
+
+        var healthChecks = host.Services.GetRequiredService<HealthCheckService>();
+        var report = await healthChecks.CheckHealthAsync(check => check.Name == "booking-eventstore");
+        var eventStore = report.Entries["booking-eventstore"];
+
+        Assert.Equal(HealthStatus.Unhealthy, eventStore.Status);
+        Assert.Equal("EventStoreDB readiness requires a direct node connection.", eventStore.Description);
+        Assert.Empty(probe.Requests);
+    }
+
     private sealed class EventStoreProbe(HttpStatusCode status) : HttpMessageHandler
     {
         public List<(HttpMethod Method, Uri? Address)> Requests { get; } = [];
