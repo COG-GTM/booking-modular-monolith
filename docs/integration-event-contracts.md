@@ -17,11 +17,13 @@ Repository builds restore the checked-in package using [NuGet.Config](../NuGet.C
 ## Release a package version
 
 1. Review compatibility with the affected producer and consumers. Bump `Version` in the contract project: patch for compatible fixes, minor for additive API changes (including a new event type alongside the original), major for breaking package API changes. The package version and message schema versions are independent.
-2. Pack into a staging directory:
+2. Install the SDK pinned in the [contracts project's global.json](../src/Contracts/Booking.Contracts.Messages/global.json). From the repository root, pack into a staging directory:
 
    ```sh
-   dotnet pack src/Contracts/Booking.Contracts.Messages/Booking.Contracts.Messages.csproj -c Release -o artifacts/contracts
+   (cd src/Contracts/Booking.Contracts.Messages && dotnet pack -c Release -o ../../../artifacts/contracts)
    ```
 
 3. Add the new `.nupkg` to `nuget-feed/` without replacing an existing version. In this monolith solution, update every `Booking.Contracts.Messages` reference (BuildingBlocks and all four modules) to the new version in the same commit as the source and package; the API host restores them in one NuGet graph. Only services that build as separate hosts can pin versions independently. Keep older packages available for those hosts.
 4. Build and run the solution tests. When an event changes, also verify both previous/current producer and consumer combinations that can coexist, including queued events from the older producer.
+
+CI runs `bash scripts/verify-contracts-package.sh` once per run. It requires the package for the current project version in `nuget-feed/` and compares the DLL inside it byte-for-byte with a clean Release build from source using the pinned SDK.

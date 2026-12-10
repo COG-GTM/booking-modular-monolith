@@ -6,6 +6,9 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/COG-GTM/booking-modular-monolith</RepositoryUrl>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildProjectDirectory)=/_/contracts</PathMap>
   </PropertyGroup>
 
   <ItemGroup>
