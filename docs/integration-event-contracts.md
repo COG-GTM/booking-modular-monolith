@@ -23,5 +23,5 @@ Repository builds restore the checked-in package using [NuGet.Config](../NuGet.C
    dotnet pack src/Contracts/Booking.Contracts.Messages/Booking.Contracts.Messages.csproj -c Release -o artifacts/contracts
    ```
 
-3. Add the new `.nupkg` to `nuget-feed/` without replacing an existing version. Update the exact references where the version is adopted. Commit the source, version and artifact together; older versions remain available for consumers that still pin them.
+3. Add the new `.nupkg` to `nuget-feed/` without replacing an existing version. In this monolith solution, update every `Booking.Contracts.Messages` reference (BuildingBlocks and all four modules) to the new version in the same commit as the source and package; the API host restores them in one NuGet graph. Only services that build as separate hosts can pin versions independently. Keep older packages available for those hosts.
 4. Build and run the solution tests. When an event changes, also verify both previous/current producer and consumer combinations that can coexist, including queued events from the older producer.
