@@ -1,0 +1,61 @@
+name: Build, test and publish service
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      project-path:
+        required: true
+        type: string
+      tests-path:
+        required: true
+        type: string
+      dockerfile-path:
+        required: true
+        type: string
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-test
+        with:
+          project-path: ${{ inputs.project-path }}
+          tests-path: ${{ inputs.tests-path }}
+          reports-path: ${{ github.workspace }}/**/*.cobertura.xml
+          reports-output-path: ${{ github.workspace }}/output/test-results
+          service-name: ${{ inputs.service }}
+          token: ${{ github.token }}
+      - name: Verify container build
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/docker-build-publish
+        with:
+          service: ${{ inputs.service }}
+          dockerfile-path: ${{ inputs.dockerfile-path }}
+
+  publish:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devin/ab-488-v4')
+    needs: build-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-build-publish
+        with:
+          service: ${{ inputs.service }}
+          dockerfile-path: ${{ inputs.dockerfile-path }}
+          push: 'true'
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ github.token }}

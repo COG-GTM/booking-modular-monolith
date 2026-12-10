@@ -1,0 +1,94 @@
+name: Shared NuGet packages
+
+on:
+  push:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/BuildingBlocks/**'
+      - 'src/Contracts/**'
+      - 'nuget-feed/**'
+      - 'scripts/verify-contracts-package.sh'
+      - 'scripts/pack-shared-packages.sh'
+      - 'scripts/pack-building-blocks.sh'
+      - 'scripts/*shared-package-groups.py'
+      - '.github/workflows/shared-packages.yml'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+  pull_request:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/BuildingBlocks/**'
+      - 'src/Contracts/**'
+      - 'nuget-feed/**'
+      - 'scripts/verify-contracts-package.sh'
+      - 'scripts/pack-shared-packages.sh'
+      - 'scripts/pack-building-blocks.sh'
+      - 'scripts/*shared-package-groups.py'
+      - '.github/workflows/shared-packages.yml'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
+      - name: Test version selection
+        run: python3 scripts/test-select-shared-package-groups.py
+      - name: Verify and pack shared packages
+        id: pack
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          OUTPUT: ${{ runner.temp }}/shared-packages
+        run: |
+          bash scripts/pack-shared-packages.sh "$BASE_SHA" "$OUTPUT"
+          shopt -s nullglob
+          packages=("$OUTPUT"/publish/*.nupkg)
+          if ((${#packages[@]})); then
+            echo 'version-changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Stage bumped packages
+        id: stage
+        if: github.event_name == 'push' && steps.pack.outputs.version-changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-nuget-release
+          path: ${{ runner.temp }}/shared-packages/publish/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && needs.pack.outputs.artifact-id != ''
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-nuget-release
+          path: ${{ runner.temp }}/shared-nuget-release
+      - name: Push to GitHub Packages
+        working-directory: ${{ runner.temp }}/shared-nuget-release
+        env:
+          NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ github.token }};ValidAuthenticationTypes=Basic
+          NUGET_API_KEY: ${{ github.token }}
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER,,}/index.json" --name github
+          for package in ./*.nupkg; do
+            dotnet nuget push "$package" --source github --api-key "$NUGET_API_KEY" --skip-duplicate
+          done

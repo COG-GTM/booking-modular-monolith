@@ -9,6 +9,7 @@ These records define the target architecture and implementation decisions for th
 | [0003](0003-data-ownership-and-cutover.md) | Private storage and single ownership during cutover | Proposed |
 | [0004](0004-contract-versioning-and-compatibility.md) | Contract and protobuf compatibility | Proposed |
 | [0010](0010-yarp-api-gateway-single-ingress.md) | YARP API gateway as the single public ingress (AB-489) | Proposed |
+| [0011](0011-independent-service-artifact-pipelines.md) | Independent service and shared package publishing (AB-490) | Proposed |
 | [0013](0013-per-service-database-and-outbox-isolation.md) | Per-service database, outbox/inbox, and MongoDB read-store isolation (AB-492) | Proposed |
 | [0014](0014-standalone-identity-host.md) | Standalone Identity service host (AB-493) | Proposed |
 | [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
