@@ -76,6 +76,9 @@ feed, even though the public feed has a wildcard mapping.
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
+    <packageSource key="building-blocks-local">
+      <package pattern="BuildingBlocks.*" />
+    </packageSource>
     <packageSource key="booking-local">
       <package pattern="Booking.Contracts.Messages" />
     </packageSource>
