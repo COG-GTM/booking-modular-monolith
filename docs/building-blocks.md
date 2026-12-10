@@ -28,6 +28,8 @@ focused references; it does not include test tooling.
 | OpenApi | ASP.NET OpenAPI, Swagger UI and Scalar | — |
 | Polly | Resilience policies | — |
 
+`BuildingBlocks.HealthCheck` brings in the MongoDB, PostgreSQL, EventStoreDB, and RabbitMQ health-check providers.
+
 [`Booking.csproj`](../src/Modules/Booking/src/Booking.csproj) is an example that builds with Mongo
 and EventStoreDB but without EF Core, the SQL-backed outbox, or TestBase. `Core` uses MediatR,
 MassTransit abstractions (for existing message IDs and topology metadata), Google.Protobuf and Sieve;
