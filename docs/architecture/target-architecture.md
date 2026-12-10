@@ -19,7 +19,7 @@ flowchart LR
     BookingStore[("Booking<br/>EventStoreDB + MongoDB")]
 
     Client -->|"HTTPS: OIDC or API bearer token"| Gateway
-    Gateway -->|"HTTP(S): OIDC endpoints"| Identity
+    Gateway -->|"HTTP(S): OIDC endpoints; bearer-authenticated POST /api/v1.0/identity/register-user"| Identity
     Gateway -->|"HTTP(S): API with bearer token"| Flight
     Gateway -->|"HTTP(S): API with bearer token"| Passenger
     Gateway -->|"HTTP(S): API with bearer token"| Booking
