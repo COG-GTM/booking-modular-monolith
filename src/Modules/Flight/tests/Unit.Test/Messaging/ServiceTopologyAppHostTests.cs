@@ -36,6 +36,19 @@ public class ServiceTopologyAppHostTests
         passenger.Annotations.OfType<WaitAnnotation>().Should().NotContain(wait => wait.Resource == identity);
     }
 
+    [Fact]
+    public async Task should_wait_for_all_split_destinations_before_starting_gateway()
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>();
+
+        var gateway = builder.Resources.Single(resource => resource.Name == "gateway");
+        gateway
+            .Annotations.OfType<WaitAnnotation>()
+            .Select(wait => wait.Resource.Name)
+            .Should()
+            .BeEquivalentTo(new[] { "identity", "flight", "passenger", "booking" });
+    }
+
     private static void AssertDataVolume(IResource resource, string volume)
     {
         resource.Annotations.OfType<ContainerMountAnnotation>().Should().Contain(mount => mount.Source == volume);

@@ -398,7 +398,12 @@ else
             .WithEnvironment("Jwt__MetadataAddress", metadata);
     }
 
-    gateway.WithEnvironment("Gateway__EnableMonolithFallback", "false");
+    gateway
+        .WaitFor(identity)
+        .WaitFor(flight)
+        .WaitFor(passenger)
+        .WaitFor(booking)
+        .WithEnvironment("Gateway__EnableMonolithFallback", "false");
     RouteTo(identity, "identity-oidc", "identity-discovery", "identity-api");
     RouteTo(flight, "flight-api");
     RouteTo(passenger, "passenger-api");
