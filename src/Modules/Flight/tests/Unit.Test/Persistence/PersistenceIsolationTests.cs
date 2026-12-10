@@ -117,6 +117,8 @@ public class PersistenceIsolationTests
                 new Dictionary<string, string?> { ["Modules:Flight:BackgroundProcessingEnabled"] = "false" }
             )
             .Build();
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStarted.Returns(new CancellationToken(canceled: true));
 
         var worker = new PersistMessageBackgroundService<FlightRoot>(
             NullLogger<PersistMessageBackgroundService<FlightRoot>>.Instance,
@@ -124,7 +126,7 @@ public class PersistenceIsolationTests
             Options.Create(new PersistMessageOptions { Enabled = true, Interval = 1 }),
             config,
             new PersistMessageModuleOptions<FlightRoot>("Flight"),
-            Substitute.For<IHostApplicationLifetime>()
+            lifetime
         );
 
         await worker.StartAsync(CancellationToken.None);
