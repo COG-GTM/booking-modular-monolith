@@ -1,0 +1,12 @@
+# Architecture decision records
+
+These AB-499 records define the target architecture for the AB-488 migration. They do not change the running monolith. The [target architecture diagram](../architecture/target-architecture.md) shows the intended end state and the route to it.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-service-boundaries-and-strangler-migration.md) | Service boundaries and strangler-fig migration | Proposed |
+| [0002](0002-inter-service-communication.md) | Synchronous gRPC and asynchronous RabbitMQ | Proposed |
+| [0003](0003-data-ownership-and-cutover.md) | Private storage and single ownership during cutover | Proposed |
+| [0004](0004-contract-versioning-and-compatibility.md) | Contract and protobuf compatibility | Proposed |
+
+ARB ticket: **TO BE CREATED**. The final epic PR to main waits for ARB sign-off; foundation work may proceed on the integration branch.
