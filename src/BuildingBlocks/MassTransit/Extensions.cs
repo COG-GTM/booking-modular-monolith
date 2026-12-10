@@ -53,6 +53,9 @@ public static class Extensions
             services.AddMassTransit(configure =>
                 SetupMasstransitConfigurations(configure, configuration, transportType, modules)
             );
+
+            // Endpoints (queues + bindings) must exist before the outbox poller publishes, or RabbitMQ drops the events.
+            services.AddOptions<MassTransitHostOptions>().Configure(options => options.WaitUntilStarted = true);
         }
 
         return services;

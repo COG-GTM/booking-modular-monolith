@@ -8,7 +8,8 @@ namespace BuildingBlocks.PersistMessageProcessor;
 public class PersistMessageBackgroundService(
     ILogger<PersistMessageBackgroundService> logger,
     IServiceProvider serviceProvider,
-    IOptions<PersistMessageOptions> options
+    IOptions<PersistMessageOptions> options,
+    IHostApplicationLifetime lifetime
 )
     : BackgroundService
 {
@@ -17,6 +18,13 @@ public class PersistMessageBackgroundService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("PersistMessage Background Service Start");
+
+        // Wait until every hosted service (including the message bus) has started before publishing.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
+        {
+            await started.Task.WaitAsync(stoppingToken);
+        }
 
         await ProcessAsync(stoppingToken);
     }
