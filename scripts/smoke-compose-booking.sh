@@ -34,6 +34,8 @@ if ! "${compose[@]}" ps --format json booking_gateway | jq -es '
 fi
 
 json "$gateway/gateway/health" | jq -Rer 'select(. == "Healthy")'
+json "$gateway/health/ready" | jq -Re 'select(. == "Healthy")' >/dev/null
+echo 'Gateway readiness: Healthy'
 json "$gateway/.well-known/openid-configuration" |
   jq -e --arg gateway "$gateway" '.issuer == $gateway and .token_endpoint == ($gateway + "/connect/token")' >/dev/null
 
