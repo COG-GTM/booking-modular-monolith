@@ -293,6 +293,7 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
                 new("PersistMessageOptions:ConnectionString", PostgresPersistTestContainer.GetConnectionString()),
                 new("MassTransitOptions:Transport", nameof(BuildingBlocks.MassTransit.TransportType.RabbitMq)),
                 new("PersistMessageOptions:Interval", "1"),
+                new("ConnectionStrings:rabbitmq", RabbitMqTestContainer.GetConnectionString()),
                 new("RabbitMqOptions:HostName", RabbitMqTestContainer.Hostname),
                 new("RabbitMqOptions:UserName", TestContainers.RabbitMqContainerConfiguration.UserName),
                 new("RabbitMqOptions:Password", TestContainers.RabbitMqContainerConfiguration.Password),
