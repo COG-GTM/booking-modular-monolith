@@ -91,12 +91,12 @@ namespace BuildingBlocks.Mongo
                         ? configuration.GetConnectionString($"{moduleName.Kebaberize()}-mongo")
                         : null
                 )
+                ?? configuration.GetConnectionString("mongo")
                 ?? (
                     !string.IsNullOrWhiteSpace(moduleName)
                         ? configuration[$"MongoOptions:Services:{moduleName}:ConnectionString"]
                         : null
                 )
-                ?? configuration.GetConnectionString("mongo")
                 ?? rootOptions.ConnectionString;
 
             var databaseName =

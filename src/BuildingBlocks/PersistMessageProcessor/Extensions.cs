@@ -213,16 +213,22 @@ public static class Extensions
             return aspireModulePersist;
         }
 
-        var perModulePlural = configuration[$"PersistMessageOptions:ConnectionStrings:{moduleName}"];
-        if (!string.IsNullOrWhiteSpace(perModulePlural))
+        var aspireModuleDb = configuration.GetConnectionString(moduleName.Kebaberize());
+        if (!string.IsNullOrWhiteSpace(aspireModuleDb))
         {
-            return perModulePlural;
+            return aspireModuleDb;
         }
 
         var perModuleLegacy = configuration[$"PersistMessageOptions:ConnectionString:{moduleName}"];
         if (!string.IsNullOrWhiteSpace(perModuleLegacy))
         {
             return perModuleLegacy;
+        }
+
+        var perModulePlural = configuration[$"PersistMessageOptions:ConnectionStrings:{moduleName}"];
+        if (!string.IsNullOrWhiteSpace(perModulePlural))
+        {
+            return perModulePlural;
         }
 
         // Fall back to the module's own Postgres database (keeps outbox co-located with the service's own DB)

@@ -85,16 +85,16 @@ public static class Extensions
                 return aspireConnectionString;
             }
 
-            var perServicePlural = configuration[$"PostgresOptions:ConnectionStrings:{connectionName}"];
-            if (!string.IsNullOrWhiteSpace(perServicePlural))
-            {
-                return perServicePlural;
-            }
-
             var perServiceLegacy = configuration[$"PostgresOptions:ConnectionString:{connectionName}"];
             if (!string.IsNullOrWhiteSpace(perServiceLegacy))
             {
                 return perServiceLegacy;
+            }
+
+            var perServicePlural = configuration[$"PostgresOptions:ConnectionStrings:{connectionName}"];
+            if (!string.IsNullOrWhiteSpace(perServicePlural))
+            {
+                return perServicePlural;
             }
 
             return null;
