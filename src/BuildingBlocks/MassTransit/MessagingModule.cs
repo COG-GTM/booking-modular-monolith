@@ -11,6 +11,12 @@ namespace BuildingBlocks.MassTransit;
 /// </summary>
 public sealed record MessagingModule(string Name, params Assembly[] Assemblies)
 {
+    /// <summary>The module marker type whose persist-message store holds this module's inbox rows.</summary>
+    public Type? StoreType { get; init; }
+
+    public static MessagingModule For<TModule>(string name) =>
+        new(name, typeof(TModule).Assembly) { StoreType = typeof(TModule) };
+
     public string EndpointPrefix => Name.Kebaberize();
 
     public bool IsBackgroundProcessingEnabled(IConfiguration configuration) =>

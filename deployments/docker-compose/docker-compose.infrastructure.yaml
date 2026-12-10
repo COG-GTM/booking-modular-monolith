@@ -29,7 +29,7 @@ services:
   #  postgres
   #######################################################
   postgres:
-    image: postgres:latest
+    image: postgres:16
     container_name: postgres
     restart: unless-stopped
     ports:
@@ -45,6 +45,7 @@ services:
       - "max_prepared_transactions=10"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     networks:
       - infrastructure
 
@@ -81,6 +82,8 @@ services:
     #   - MONGO_INITDB_ROOT_PASSWORD=secret
     ports:
       - 27017:27017
+    volumes:
+      - mongo-data:/data/db
     networks:
       - infrastructure
 
@@ -248,7 +251,7 @@ services:
   # # https://github.com/grafana/tempo/tree/main/example/docker-compose
   # #######################################################     
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.2
     container_name: tempo
     restart: unless-stopped
     command: [ "-config.file=/etc/tempo.yaml" ]
@@ -362,4 +365,5 @@ networks:
 volumes:
   rabbitmq-data:
   postgres-data:
+  mongo-data:
   elastic-data:

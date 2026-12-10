@@ -1,5 +1,7 @@
 using BuildingBlocks.PersistMessageProcessor;
+using Flight;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,7 +25,7 @@ public class OutboxWorkerTests
             lifetimeRead.TrySetResult();
             return applicationStarted.Token;
         });
-        var processor = Substitute.For<IPersistMessageProcessor>();
+        var processor = Substitute.For<IPersistMessageProcessor<FlightRoot>>();
         processor
             .ProcessAllAsync(Arg.Any<CancellationToken>())
             .Returns(_ =>
@@ -32,12 +34,14 @@ public class OutboxWorkerTests
                 return Task.CompletedTask;
             });
         await using var provider = new ServiceCollection()
-            .AddScoped<IPersistMessageProcessor>(_ => processor)
+            .AddScoped<IPersistMessageProcessor<FlightRoot>>(_ => processor)
             .BuildServiceProvider();
-        using var worker = new PersistMessageBackgroundService(
-            NullLogger<PersistMessageBackgroundService>.Instance,
+        using var worker = new PersistMessageBackgroundService<FlightRoot>(
+            NullLogger<PersistMessageBackgroundService<FlightRoot>>.Instance,
             provider,
             Options.Create(new PersistMessageOptions { Interval = 30 }),
+            new ConfigurationBuilder().Build(),
+            new PersistMessageModuleOptions<FlightRoot>("Flight"),
             lifetime
         );
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

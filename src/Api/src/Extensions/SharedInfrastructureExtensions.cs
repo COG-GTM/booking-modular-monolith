@@ -4,7 +4,6 @@ using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
 using BuildingBlocks.OpenApi;
-using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
 using Figgle.Fonts;
@@ -27,22 +26,20 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
         builder.Services.AddTransient<AuthHeaderHandler>();
-        builder.AddPersistMessageProcessor();
 
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddControllers();
         builder.Services.AddAspnetOpenApi();
         builder.Services.AddCustomVersioning();
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddScoped<IEventDispatcher, EventDispatcher>();
 
         builder.Services.AddCustomMassTransit(
             builder.Environment,
             builder.Configuration,
-            new MessagingModule("Identity", typeof(IdentityRoot).Assembly),
-            new MessagingModule("Flight", typeof(FlightRoot).Assembly),
-            new MessagingModule("Passenger", typeof(PassengerRoot).Assembly),
-            new MessagingModule("Booking", typeof(BookingRoot).Assembly)
+            MessagingModule.For<IdentityRoot>("Identity"),
+            MessagingModule.For<FlightRoot>("Flight"),
+            MessagingModule.For<PassengerRoot>("Passenger"),
+            MessagingModule.For<BookingRoot>("Booking")
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);

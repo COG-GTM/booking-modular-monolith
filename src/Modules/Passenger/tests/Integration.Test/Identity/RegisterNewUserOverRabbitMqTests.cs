@@ -11,6 +11,7 @@ using MassTransit;
 using MassTransit.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Passenger;
 using Passenger.Data;
 using Passenger.Identity.Consumers.RegisteringNewUser.V1;
 using Xunit;
@@ -60,7 +61,9 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
         await Fixture.Publish(userCreated, messageId);
 
         // Assert
-        (await Fixture.WaitUntilConditionMet(() => PassengerExistsAsync(passportNumber))).Should().BeTrue();
+        (await Fixture.WaitUntilConditionMet(() => PassengerExistsAsync(passportNumber)))
+            .Should()
+            .BeTrue();
         (await Fixture.WaitUntilConditionMet(() => InboxStatusIsAsync(inboxId, MessageStatus.Processed)))
             .Should()
             .BeTrue();
@@ -71,13 +74,17 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
         );
 
         var receiveObserver = new MessageIdReceiveObserver(messageId);
-        using var observerHandle = Fixture.ServiceProvider.GetRequiredService<IBus>().ConnectReceiveObserver(receiveObserver);
+        using var observerHandle = Fixture
+            .ServiceProvider.GetRequiredService<IBus>()
+            .ConnectReceiveObserver(receiveObserver);
 
         // Act: redeliver the same broker message.
         await Fixture.Publish(userCreated, messageId);
 
         // Assert
-        (await Fixture.WaitUntilConditionMet(() => Task.FromResult(receiveObserver.Received))).Should().BeTrue();
+        (await Fixture.WaitUntilConditionMet(() => Task.FromResult(receiveObserver.Received)))
+            .Should()
+            .BeTrue();
         receiveObserver.Faulted.Should().BeFalse();
         (await PassengerExistsAsync(passportNumber)).Should().BeFalse();
         (await CountInboxRowsAsync(inboxId)).Should().Be(1);
@@ -98,8 +105,8 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
 
         // Assert
         (
-            await Fixture.WaitUntilConditionMet(() =>
-                harness.Published.Any<Fault<UserCreated>>(x => x.Context.Message.Message.Id == invalidUser.Id)
+            await Fixture.WaitUntilConditionMet(
+                () => harness.Published.Any<Fault<UserCreated>>(x => x.Context.Message.Message.Id == invalidUser.Id)
             )
         )
             .Should()
@@ -124,9 +131,7 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
 
                 return errorMessages.Any(x => HasMessageId(x, messageId));
             })
-        )
-            .Should()
-            .BeTrue();
+        ).Should().BeTrue();
 
         var headers = JsonSerializer.SerializeToElement(
             errorMessages.Single(x => HasMessageId(x, messageId)).Properties["headers"]
@@ -149,7 +154,9 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
     private async Task<bool> InboxStatusIsAsync(Guid inboxId, MessageStatus status)
     {
         using var scope = Fixture.ServiceProvider.CreateScope();
-        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
+        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<
+            PersistMessageDbContext<PassengerRoot>
+        >();
 
         return await persistMessageDbContext
             .PersistMessage.AsNoTracking()
@@ -159,7 +166,9 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
     private async Task<int> CountInboxRowsAsync(Guid inboxId)
     {
         using var scope = Fixture.ServiceProvider.CreateScope();
-        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
+        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<
+            PersistMessageDbContext<PassengerRoot>
+        >();
 
         return await persistMessageDbContext.PersistMessage.AsNoTracking().CountAsync(x => x.Id == inboxId);
     }
@@ -191,7 +200,12 @@ public class RegisterNewUserOverRabbitMqTests : PassengerIntegrationTestBase
         public Task PostConsume<T>(ConsumeContext<T> context, TimeSpan duration, string consumerType)
             where T : class => Task.CompletedTask;
 
-        public Task ConsumeFault<T>(ConsumeContext<T> context, TimeSpan duration, string consumerType, Exception exception)
+        public Task ConsumeFault<T>(
+            ConsumeContext<T> context,
+            TimeSpan duration,
+            string consumerType,
+            Exception exception
+        )
             where T : class
         {
             if (context.MessageId == messageId)

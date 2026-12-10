@@ -40,19 +40,33 @@ using Testcontainers.RabbitMq;
 public class TestFixture<TEntryPoint> : IAsyncLifetime
     where TEntryPoint : class
 {
+    static TestFixture()
+    {
+        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+    }
+
     private readonly WebApplicationFactory<TEntryPoint> _factory;
     private int Timeout => 120; // Second
     private ITestHarness TestHarness => ServiceProvider?.GetTestHarness();
     private Action<IServiceCollection> TestRegistrationServices { get; set; }
     private PostgreSqlContainer PostgresTestcontainer;
-    private PostgreSqlContainer PostgresPersistTestContainer;
     public RabbitMqContainer RabbitMqTestContainer;
     public MongoDbContainer MongoDbTestContainer;
     public EventStoreDbContainer EventStoreDbTestContainer;
     public CancellationTokenSource CancellationTokenSource;
+    private readonly string _mongoSuffix = Guid.NewGuid().ToString("N")[..8];
 
-    public PersistMessageBackgroundService PersistMessageBackgroundService =>
-        ServiceProvider.GetRequiredService<PersistMessageBackgroundService>();
+    public string FlightPostgresConnectionString { get; private set; }
+    public string IdentityPostgresConnectionString { get; private set; }
+    public string PassengerPostgresConnectionString { get; private set; }
+    public string BookingPostgresConnectionString { get; private set; }
+
+    public string FlightMongoDatabaseName => $"flight_read_{_mongoSuffix}";
+    public string PassengerMongoDatabaseName => $"passenger_read_{_mongoSuffix}";
+    public string BookingMongoDatabaseName => $"booking_read_{_mongoSuffix}";
+
+    public IEnumerable<IPersistMessageBackgroundService> PersistMessageBackgroundServices =>
+        ServiceProvider.GetServices<IPersistMessageBackgroundService>();
 
     public HttpClient HttpClient
     {
@@ -91,8 +105,19 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
                 TestRegistrationServices?.Invoke(services);
                 services.ReplaceSingleton(AddHttpContextAccessorMock);
 
-                services.AddSingleton<PersistMessageBackgroundService>();
-                services.RemoveHostedService<PersistMessageBackgroundService>();
+                var persistBackgroundServices = services
+                    .Where(d =>
+                        d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                        && d.ImplementationType is not null
+                        && typeof(IPersistMessageBackgroundService).IsAssignableFrom(d.ImplementationType)
+                    )
+                    .ToList();
+
+                foreach (var descriptor in persistBackgroundServices)
+                {
+                    services.Remove(descriptor);
+                    services.AddSingleton(typeof(IPersistMessageBackgroundService), descriptor.ImplementationType!);
+                }
 
                 // Register all ITestDataSeeder implementations dynamically
                 services.Scan(scan =>
@@ -260,22 +285,96 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
     private async Task StartTestContainerAsync()
     {
         PostgresTestcontainer = TestContainers.PostgresTestContainer();
-        PostgresPersistTestContainer = TestContainers.PostgresPersistTestContainer();
         RabbitMqTestContainer = TestContainers.RabbitMqTestContainer();
         MongoDbTestContainer = TestContainers.MongoTestContainer();
         EventStoreDbTestContainer = TestContainers.EventStoreTestContainer();
 
         await MongoDbTestContainer.StartAsync();
         await PostgresTestcontainer.StartAsync();
-        await PostgresPersistTestContainer.StartAsync();
+        await ProvisionIsolatedServiceDatabasesAsync();
         await RabbitMqTestContainer.StartAsync();
         await EventStoreDbTestContainer.StartAsync();
+    }
+
+    private async Task ProvisionIsolatedServiceDatabasesAsync()
+    {
+        var adminConnectionString = PostgresTestcontainer.GetConnectionString();
+
+        var services = new (string Role, string Password, string Database)[]
+        {
+            ("flight_user", "flight_pass", "flight_test"),
+            ("identity_user", "identity_pass", "identity_test"),
+            ("passenger_user", "passenger_pass", "passenger_test"),
+            ("booking_user", "booking_pass", "booking_test"),
+        };
+
+        await using var conn = new NpgsqlConnection(adminConnectionString);
+        await conn.OpenAsync();
+
+        foreach (var (role, password, database) in services)
+        {
+            await using var createRole = new NpgsqlCommand(
+                $"CREATE ROLE {role} WITH LOGIN PASSWORD '{password}';",
+                conn
+            );
+            await createRole.ExecuteNonQueryAsync();
+
+            await using var createDb = new NpgsqlCommand($"CREATE DATABASE {database} OWNER {role};", conn);
+            await createDb.ExecuteNonQueryAsync();
+
+            await using var revokePublic = new NpgsqlCommand(
+                $"REVOKE ALL ON DATABASE {database} FROM PUBLIC; GRANT ALL PRIVILEGES ON DATABASE {database} TO {role};",
+                conn
+            );
+            await revokePublic.ExecuteNonQueryAsync();
+        }
+
+        FlightPostgresConnectionString = BuildServiceConnectionString(
+            adminConnectionString,
+            "flight_test",
+            "flight_user",
+            "flight_pass"
+        );
+        IdentityPostgresConnectionString = BuildServiceConnectionString(
+            adminConnectionString,
+            "identity_test",
+            "identity_user",
+            "identity_pass"
+        );
+        PassengerPostgresConnectionString = BuildServiceConnectionString(
+            adminConnectionString,
+            "passenger_test",
+            "passenger_user",
+            "passenger_pass"
+        );
+        BookingPostgresConnectionString = BuildServiceConnectionString(
+            adminConnectionString,
+            "booking_test",
+            "booking_user",
+            "booking_pass"
+        );
+    }
+
+    private static string BuildServiceConnectionString(
+        string baseConnectionString,
+        string database,
+        string username,
+        string password
+    )
+    {
+        var builder = new NpgsqlConnectionStringBuilder(baseConnectionString)
+        {
+            Database = database,
+            Username = username,
+            Password = password,
+            IncludeErrorDetail = true,
+        };
+        return builder.ConnectionString;
     }
 
     private async Task StopTestContainerAsync()
     {
         await PostgresTestcontainer.StopAsync();
-        await PostgresPersistTestContainer.StopAsync();
         await RabbitMqTestContainer.StopAsync();
         await MongoDbTestContainer.StopAsync();
         await EventStoreDbTestContainer.StopAsync();
@@ -286,13 +385,15 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
         configuration.AddInMemoryCollection(
             new KeyValuePair<string, string>[]
             {
-                new("PostgresOptions:ConnectionString", PostgresTestcontainer.GetConnectionString()),
-                new("PostgresOptions:ConnectionString:Flight", PostgresTestcontainer.GetConnectionString()),
-                new("PostgresOptions:ConnectionString:Identity", PostgresTestcontainer.GetConnectionString()),
-                new("PostgresOptions:ConnectionString:Passenger", PostgresTestcontainer.GetConnectionString()),
-                new("PersistMessageOptions:ConnectionString", PostgresPersistTestContainer.GetConnectionString()),
-                new("MassTransitOptions:Transport", nameof(BuildingBlocks.MassTransit.TransportType.RabbitMq)),
+                new("PostgresOptions:ConnectionStrings:Flight", FlightPostgresConnectionString),
+                new("PostgresOptions:ConnectionStrings:Identity", IdentityPostgresConnectionString),
+                new("PostgresOptions:ConnectionStrings:Passenger", PassengerPostgresConnectionString),
                 new("PersistMessageOptions:Interval", "1"),
+                new("PersistMessageOptions:ConnectionStrings:Flight", FlightPostgresConnectionString),
+                new("PersistMessageOptions:ConnectionStrings:Identity", IdentityPostgresConnectionString),
+                new("PersistMessageOptions:ConnectionStrings:Passenger", PassengerPostgresConnectionString),
+                new("PersistMessageOptions:ConnectionStrings:Booking", BookingPostgresConnectionString),
+                new("MassTransitOptions:Transport", nameof(BuildingBlocks.MassTransit.TransportType.RabbitMq)),
                 new("ConnectionStrings:rabbitmq", RabbitMqTestContainer.GetConnectionString()),
                 new("RabbitMqOptions:HostName", RabbitMqTestContainer.Hostname),
                 new("RabbitMqOptions:UserName", TestContainers.RabbitMqContainerConfiguration.UserName),
@@ -305,6 +406,12 @@ public class TestFixture<TEntryPoint> : IAsyncLifetime
                 ),
                 new("MongoOptions:ConnectionString", MongoDbTestContainer.GetConnectionString()),
                 new("MongoOptions:DatabaseName", TestContainers.MongoContainerConfiguration.Name),
+                new("MongoOptions:Services:Flight:ConnectionString", MongoDbTestContainer.GetConnectionString()),
+                new("MongoOptions:Services:Flight:DatabaseName", FlightMongoDatabaseName),
+                new("MongoOptions:Services:Passenger:ConnectionString", MongoDbTestContainer.GetConnectionString()),
+                new("MongoOptions:Services:Passenger:DatabaseName", PassengerMongoDatabaseName),
+                new("MongoOptions:Services:Booking:ConnectionString", MongoDbTestContainer.GetConnectionString()),
+                new("MongoOptions:Services:Booking:DatabaseName", BookingMongoDatabaseName),
                 new("EventStoreOptions:ConnectionString", EventStoreDbTestContainer.GetConnectionString()),
             }
         );
@@ -498,10 +605,7 @@ public class TestFixture<TEntryPoint, TWContext, TRContext> : TestWriteFixture<T
 public class TestFixtureCore<TEntryPoint> : IAsyncLifetime
     where TEntryPoint : class
 {
-    private Respawner _reSpawnerDefaultDb;
-    private Respawner _reSpawnerPersistDb;
-    private NpgsqlConnection DefaultDbConnection { get; set; }
-    private NpgsqlConnection PersistDbConnection { get; set; }
+    private readonly List<(NpgsqlConnection Connection, Respawner Respawner)> _respawners = new();
     private Type _dbContextType;
 
     public TestFixtureCore(
@@ -532,60 +636,70 @@ public class TestFixtureCore<TEntryPoint> : IAsyncLifetime
 
     private async Task InitPostgresAsync()
     {
-        var postgresOptions = Fixture.ServiceProvider.GetService<PostgresOptions>();
-        var persistOptions = Fixture.ServiceProvider.GetService<PersistMessageOptions>();
+        var trackedConnections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (!string.IsNullOrEmpty(persistOptions?.ConnectionString))
+        if (_dbContextType != null)
         {
-            PersistDbConnection = new NpgsqlConnection(persistOptions.ConnectionString);
-            await PersistDbConnection.OpenAsync();
-
-            using var scope = Fixture.ServiceProvider.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
-            await dbContext.Database.EnsureCreatedAsync();
-
-            await Fixture.PersistMessageBackgroundService.StartAsync(Fixture.CancellationTokenSource.Token);
-
-            _reSpawnerPersistDb = await Respawner.CreateAsync(
-                PersistDbConnection,
-                new RespawnerOptions { DbAdapter = DbAdapter.Postgres }
-            );
-        }
-
-        if (!string.IsNullOrEmpty(postgresOptions?.ConnectionString) && _dbContextType != null)
-        {
-            DefaultDbConnection = new NpgsqlConnection(postgresOptions.ConnectionString);
-            await DefaultDbConnection.OpenAsync();
-
             using var scope = Fixture.ServiceProvider.CreateScope();
 
             if (scope.ServiceProvider.GetRequiredService(_dbContextType) is DbContext dbContext)
             {
                 await dbContext.Database.EnsureCreatedAsync();
+                var connString = dbContext.Database.GetConnectionString();
+                if (!string.IsNullOrWhiteSpace(connString))
+                {
+                    trackedConnections.Add(connString);
+                }
             }
+        }
 
-            _reSpawnerDefaultDb = await Respawner.CreateAsync(
-                DefaultDbConnection,
+        var initializers = Fixture.ServiceProvider.GetServices<IPersistMessageStoreInitializer>().ToList();
+        foreach (var initializer in initializers)
+        {
+            await initializer.InitializeAsync(Fixture.ServiceProvider, ensureDatabaseCreated: false);
+            if (!string.IsNullOrWhiteSpace(initializer.ConnectionString))
+            {
+                trackedConnections.Add(initializer.ConnectionString);
+            }
+        }
+
+        foreach (var connectionString in trackedConnections)
+        {
+            var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+
+            var respawner = await Respawner.CreateAsync(
+                connection,
                 new RespawnerOptions { DbAdapter = DbAdapter.Postgres, TablesToIgnore = ["__EFMigrationsHistory"] }
             );
+            _respawners.Add((connection, respawner));
+        }
 
+        foreach (var bgService in Fixture.PersistMessageBackgroundServices)
+        {
+            await bgService.StartAsync(Fixture.CancellationTokenSource.Token);
+        }
+
+        if (_dbContextType != null)
+        {
             await SeedDataAsync();
         }
     }
 
     private async Task ResetPostgresAsync()
     {
-        if (PersistDbConnection is not null)
+        foreach (var bgService in Fixture.PersistMessageBackgroundServices)
         {
-            await _reSpawnerPersistDb.ResetAsync(PersistDbConnection);
-
-            await Fixture.PersistMessageBackgroundService.StopAsync(Fixture.CancellationTokenSource.Token);
+            await bgService.StopAsync(Fixture.CancellationTokenSource.Token);
         }
 
-        if (DefaultDbConnection is not null)
+        foreach (var (connection, respawner) in _respawners)
         {
-            await _reSpawnerDefaultDb.ResetAsync(DefaultDbConnection);
+            await respawner.ResetAsync(connection);
+            await connection.DisposeAsync();
         }
+
+        _respawners.Clear();
     }
 
     private async Task ResetMongoAsync(CancellationToken cancellationToken = default)
@@ -593,15 +707,23 @@ public class TestFixtureCore<TEntryPoint> : IAsyncLifetime
         //https://stackoverflow.com/questions/3366397/delete-everything-in-a-mongodb-database
         var dbClient = new MongoClient(Fixture.MongoDbTestContainer?.GetConnectionString());
 
-        var collections = await dbClient
-            .GetDatabase(TestContainers.MongoContainerConfiguration.Name)
-            .ListCollectionsAsync(cancellationToken: cancellationToken);
-
-        foreach (var collection in collections.ToList())
+        var databaseNames = new[]
         {
-            await dbClient
-                .GetDatabase(TestContainers.MongoContainerConfiguration.Name)
-                .DropCollectionAsync(collection["name"].AsString, cancellationToken);
+            TestContainers.MongoContainerConfiguration.Name,
+            Fixture.FlightMongoDatabaseName,
+            Fixture.PassengerMongoDatabaseName,
+            Fixture.BookingMongoDatabaseName,
+        };
+
+        foreach (var dbName in databaseNames.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var database = dbClient.GetDatabase(dbName);
+            var collections = await database.ListCollectionsAsync(cancellationToken: cancellationToken);
+
+            foreach (var collection in collections.ToList())
+            {
+                await database.DropCollectionAsync(collection["name"].AsString, cancellationToken);
+            }
         }
     }
 

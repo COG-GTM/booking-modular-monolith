@@ -7,6 +7,7 @@ using FluentAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Passenger;
 using Passenger.Data;
 using Xunit;
 
@@ -26,7 +27,7 @@ public class OutboxDeliveryTests : PassengerIntegrationTestBase
         Guid outboxId;
         await using (var scope = Fixture.ServiceProvider.CreateAsyncScope())
         {
-            var processor = scope.ServiceProvider.GetRequiredService<IPersistMessageProcessor>();
+            var processor = scope.ServiceProvider.GetRequiredService<IPersistMessageProcessor<PassengerRoot>>();
             await processor.PublishMessageAsync(
                 new MessageEnvelope(
                     message,
@@ -39,7 +40,7 @@ public class OutboxDeliveryTests : PassengerIntegrationTestBase
                     }
                 )
             );
-            var dbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
+            var dbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext<PassengerRoot>>();
             outboxId = await dbContext
                 .PersistMessage.Where(row =>
                     row.DeliveryType == MessageDeliveryType.Outbox && row.Data.Contains(message.Id.ToString())
@@ -58,7 +59,7 @@ public class OutboxDeliveryTests : PassengerIntegrationTestBase
 
         var inboxId = InboxMessageId.Create(outboxId, context.ReceiveContext.InputAddress);
         await using var inboxScope = Fixture.ServiceProvider.CreateAsyncScope();
-        var inbox = inboxScope.ServiceProvider.GetRequiredService<IPersistMessageProcessor>();
+        var inbox = inboxScope.ServiceProvider.GetRequiredService<IPersistMessageProcessor<PassengerRoot>>();
         (await Fixture.WaitUntilConditionMet(async () => await inbox.ExistMessageAsync(inboxId) is not null))
             .Should()
             .BeTrue();

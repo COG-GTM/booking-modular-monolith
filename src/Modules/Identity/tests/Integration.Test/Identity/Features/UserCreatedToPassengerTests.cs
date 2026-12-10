@@ -6,11 +6,13 @@ using BuildingBlocks.MassTransit;
 using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.TestBase;
 using FluentAssertions;
+using Identity;
 using Identity.Data;
 using Integration.Test.Fakes;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Passenger;
 using Passenger.Data;
 using Xunit;
 
@@ -48,13 +50,12 @@ public class UserCreatedToPassengerTests : IdentityIntegrationTestBase
                     .Passengers.AsNoTracking()
                     .AnyAsync(x => x.PassportNumber.Value == command.PassportNumber);
             })
-        )
-            .Should()
-            .BeTrue();
+        ).Should().BeTrue();
 
         // The outbox row id is the broker MessageId, so Passenger's inbox row is keyed by it.
         using var scope = Fixture.ServiceProvider.CreateScope();
-        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext>();
+        var persistMessageDbContext = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext<IdentityRoot>>();
+        var passengerInbox = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext<PassengerRoot>>();
 
         var outboxIds = await persistMessageDbContext
             .PersistMessage.AsNoTracking()
@@ -74,7 +75,7 @@ public class UserCreatedToPassengerTests : IdentityIntegrationTestBase
         );
 
         (
-            await persistMessageDbContext.PersistMessage.AnyAsync(x =>
+            await passengerInbox.PersistMessage.AnyAsync(x =>
                 x.Id == inboxId && x.DeliveryType == MessageDeliveryType.Inbox
             )
         )

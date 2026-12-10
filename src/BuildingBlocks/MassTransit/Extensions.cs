@@ -1,3 +1,4 @@
+using System.Reflection;
 using BuildingBlocks.Core.Event;
 using BuildingBlocks.Web;
 using MassTransit;
@@ -24,12 +25,39 @@ public static class Extensions
         params MessagingModule[] modules
     )
     {
-        var transportType = configuration
-            .GetSection(nameof(MassTransitOptions))
-            .Get<MassTransitOptions>()?.Transport ?? TransportType.RabbitMq;
+        var transportType =
+            configuration.GetSection(nameof(MassTransitOptions)).Get<MassTransitOptions>()?.Transport
+            ?? TransportType.RabbitMq;
 
         return services.AddCustomMassTransit(env, configuration, transportType, modules);
     }
+
+    /// <summary>
+    /// Registers each assembly as its own module, named after the assembly.
+    /// </summary>
+    public static IServiceCollection AddCustomMassTransit(
+        this IServiceCollection services,
+        IWebHostEnvironment env,
+        TransportType transportType,
+        params Assembly[] assembly
+    ) => services.AddCustomMassTransit(env, transportType, configuration: null, assembly);
+
+    public static IServiceCollection AddCustomMassTransit(
+        this IServiceCollection services,
+        IWebHostEnvironment env,
+        TransportType transportType,
+        IConfiguration? configuration,
+        params Assembly[] assembly
+    ) =>
+        services.AddCustomMassTransit(
+            env,
+            configuration ?? new ConfigurationBuilder().Build(),
+            transportType,
+            assembly
+                .Where(a => !string.IsNullOrWhiteSpace(a.GetName().Name))
+                .Select(a => new MessagingModule(a.GetName().Name!, a))
+                .ToArray()
+        );
 
     public static IServiceCollection AddCustomMassTransit(
         this IServiceCollection services,
@@ -41,6 +69,8 @@ public static class Extensions
     {
         services.AddValidateOptions<RabbitMqOptions>();
         services.AddValidateOptions<MassTransitOptions>();
+
+        services.AddSingleton(new InboxStores(modules, configuration));
 
         if (env.IsEnvironment("test"))
         {
@@ -100,7 +130,10 @@ public static class Extensions
                         {
                             var rabbitMqOptions = context.GetRequiredService<RabbitMqOptions>();
 
-                            ArgumentException.ThrowIfNullOrEmpty(rabbitMqOptions.HostName, nameof(RabbitMqOptions.HostName));
+                            ArgumentException.ThrowIfNullOrEmpty(
+                                rabbitMqOptions.HostName,
+                                nameof(RabbitMqOptions.HostName)
+                            );
 
                             configurator.Host(
                                 rabbitMqOptions.HostName,
