@@ -1,11 +1,17 @@
+using MongoDB.Bson.Serialization.Attributes;
+using Newtonsoft.Json;
+
 namespace Booking.Booking.ValueObjects;
 
 using Exceptions;
 
 public record PassengerInfo
 {
+    [BsonElement]
     public string Name { get; }
 
+    [BsonConstructor]
+    [JsonConstructor]
     private PassengerInfo(string name)
     {
         Name = name;

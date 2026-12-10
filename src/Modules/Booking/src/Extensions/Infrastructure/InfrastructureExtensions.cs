@@ -33,13 +33,17 @@ public static class InfrastructureExtensions
         return builder;
     }
 
-    public static WebApplication UseBookingModules(this WebApplication app)
+    public static WebApplication UseBookingModules(this WebApplication app, bool includeHostReadiness = false)
     {
         app.Services.GetService<IModuleOutboxMigration<BookingRoot>>()?.Apply(app, ensureDatabaseCreated: true);
 
         app.MapHealthChecks(
             "/health/ready",
-            new HealthCheckOptions { Predicate = check => check.Tags.Contains("booking-ready") }
+            new HealthCheckOptions
+            {
+                Predicate = check =>
+                    check.Tags.Contains("booking-ready") || (includeHostReadiness && check.Tags.Contains("ready")),
+            }
         );
 
         return app;
