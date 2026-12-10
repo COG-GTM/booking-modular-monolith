@@ -9,8 +9,8 @@ COPY Directory.Build.props .
 COPY NuGet.Config .
 COPY nuget-feed ./nuget-feed
 
-# Copy project files first (better Docker layer caching)
-COPY src/BuildingBlocks/BuildingBlocks.csproj src/BuildingBlocks/
+# Copy shared projects and module project files for restore.
+COPY src/BuildingBlocks/ src/BuildingBlocks/
 COPY src/Contracts/Grpc/Booking.Grpc.Contracts.csproj src/Contracts/Grpc/
 COPY src/Modules/Booking/src/Booking.csproj src/Modules/Booking/src/
 COPY src/Modules/Flight/src/Flight.csproj src/Modules/Flight/src/
@@ -22,7 +22,7 @@ COPY src/Aspire/src/ServiceDefaults/ServiceDefaults.csproj src/Aspire/src/Servic
 # Restore packages
 RUN dotnet restore src/Api/src/Api.csproj
 
-# Copy everything else
+# Copy module and host sources.
 COPY src ./src
 
 # Build

@@ -1,5 +1,4 @@
 using Booking;
-using BuildingBlocks.Core;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
@@ -11,6 +10,7 @@ using Flight;
 using Grpc.AspNetCore.HealthChecks;
 using Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Passenger;
 
 namespace Api.Extensions;
@@ -61,19 +61,6 @@ public static class SharedInfrastructureExtensions
         });
         builder.Services.AddProblemDetails();
 
-        builder.Services.AddScoped<IEventMapper>(sp =>
-        {
-            var mappers = new IEventMapper[]
-            {
-                sp.GetRequiredService<FlightEventMapper>(),
-                sp.GetRequiredService<IdentityEventMapper>(),
-                sp.GetRequiredService<PassengerEventMapper>(),
-                sp.GetRequiredService<BookingEventMapper>(),
-            };
-
-            return new CompositeEventMapper(mappers);
-        });
-
         return builder;
     }
 
@@ -83,7 +70,8 @@ public static class SharedInfrastructureExtensions
 
         app.UseServiceDefaults();
 
-        app.UseCustomProblemDetails();
+        app.UseCustomProblemDetails(error =>
+            error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null);
 
         app.UseCorrelationId();
 

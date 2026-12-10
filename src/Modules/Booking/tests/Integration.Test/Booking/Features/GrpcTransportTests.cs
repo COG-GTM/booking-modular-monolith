@@ -70,6 +70,28 @@ public class GrpcTransportTests
         Assert.Equal(StatusCode.NotFound, error.StatusCode);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Health_dashboard_mapping_matches_the_explicit_registration_configuration(bool enabled)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["HealthOptions:Enabled"] = (!enabled).ToString();
+        var healthConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["HealthOptions:Enabled"] = enabled.ToString() })
+            .Build();
+        builder.Services.AddCustomHealthCheck(healthConfiguration);
+
+        await using var app = builder.Build();
+        app.UseCustomHealthCheck();
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        using var response = await client.GetAsync("/health-ui");
+
+        Assert.Equal(enabled ? HttpStatusCode.OK : HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task Booking_clients_discover_upstreams_retry_reads_and_enforce_deadlines()
     {

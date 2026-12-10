@@ -1,17 +1,21 @@
 using Booking;
 using Booking.Data;
 using BuildingBlocks.Contracts.EventBus.Messages;
+using BuildingBlocks.Core;
 using BuildingBlocks.Core.Event;
 using BuildingBlocks.EFCore;
 using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.TestBase;
 using Flight;
 using Flight.Data;
+using Flight.Flights.Features.CreatingFlight.V1;
 using FluentAssertions;
 using Identity;
 using Identity.Data;
+using Integration.Test.Fakes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Driver;
 using Npgsql;
 using Passenger;
 using Passenger.Data;
@@ -62,6 +66,46 @@ public class DataOwnershipIsolationTests : FlightIntegrationTestBase
 
         var ex = await act.Should().ThrowAsync<PostgresException>();
         ex.Which.SqlState.Should().Be("42501");
+    }
+
+    [Fact]
+    public async Task untyped_dispatch_should_route_flight_messages_to_the_flight_store_and_project_the_flight()
+    {
+        using var scope = Fixture.ServiceProvider.CreateScope();
+        var sp = scope.ServiceProvider;
+        var dispatcher = sp.GetRequiredService<IEventDispatcher>();
+        var command = new FakeCreateFlightCommand().Generate();
+        var domainEvent = new FlightCreatedDomainEvent(
+            command.Id, command.FlightNumber, command.AircraftId, command.DepartureDate, command.DepartureAirportId,
+            command.ArriveDate, command.ArriveAirportId, command.DurationMinutes, command.FlightDate, command.Status,
+            command.Price, false
+        );
+        var directEvent = new AircraftCreated(Guid.NewGuid());
+
+        await dispatcher.SendAsync(domainEvent, typeof(CreateFlight));
+        await dispatcher.SendAsync(directEvent);
+
+        var flightOutbox = sp.GetRequiredService<PersistMessageDbContext<FlightRoot>>();
+        var bookingOutbox = sp.GetRequiredService<PersistMessageDbContext<BookingRoot>>();
+        var flightId = command.Id.ToString();
+        var directId = directEvent.Id.ToString();
+        var deliveryTypes = await flightOutbox.PersistMessage
+            .Where(x => x.Data.Contains(flightId) || x.Data.Contains(directId))
+            .Select(x => x.DeliveryType)
+            .ToListAsync();
+        deliveryTypes.Should().BeEquivalentTo(new[]
+        {
+            MessageDeliveryType.Internal, MessageDeliveryType.Outbox, MessageDeliveryType.Outbox,
+        });
+        (await bookingOutbox.PersistMessage.AnyAsync(x => x.Data.Contains(flightId) || x.Data.Contains(directId)))
+            .Should().BeFalse();
+
+        var readStore = sp.GetRequiredService<FlightReadDbContext>().Flight;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!await readStore.Find(x => x.FlightId == command.Id).AnyAsync(timeout.Token))
+        {
+            await Task.Delay(100, timeout.Token);
+        }
     }
 
     [Fact]

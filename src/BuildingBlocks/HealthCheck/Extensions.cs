@@ -1,10 +1,7 @@
-using BuildingBlocks.EFCore;
-using BuildingBlocks.EventStoreDB;
-using BuildingBlocks.MassTransit;
-using BuildingBlocks.Mongo;
 using BuildingBlocks.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -17,57 +14,73 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    private const string RabbitMqFactoryKey = "rabbitmq-health";
 
     public static IServiceCollection AddCustomHealthCheck(this IServiceCollection services)
     {
-        var healthOptions = services.GetOptions<HealthOptions>(nameof(HealthOptions));
+        using var provider = services.BuildServiceProvider();
+        return services.AddCustomHealthCheck(provider.GetService<IConfiguration>() ?? new ConfigurationBuilder().Build());
+    }
+
+    public static IServiceCollection AddCustomHealthCheck(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var healthOptions = configuration.GetOptions<HealthOptions>(nameof(HealthOptions));
+        var healthChecksBuilder = services.AddHealthChecks()
+            .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 
         if (healthOptions.Enabled)
         {
-            var appOptions = services.GetOptions<AppOptions>(nameof(AppOptions));
-            var postgresOptions = services.GetOptions<PostgresOptions>(nameof(PostgresOptions));
-            var rabbitMqOptions = services.GetOptions<RabbitMqOptions>(nameof(RabbitMqOptions));
-            var eventStoreOptions = services.GetOptions<EventStoreOptions>(nameof(EventStoreOptions));
-            var mongoOptions = services.GetOptions<MongoOptions>(nameof(MongoOptions));
+            var appOptions = configuration.GetOptions<AppOptions>(nameof(AppOptions));
+            var postgresConnectionString = configuration["PostgresOptions:ConnectionString"];
+            var eventStoreConnectionString = configuration["EventStoreOptions:ConnectionString"];
+            var mongoConnectionString = configuration["MongoOptions:ConnectionString"];
+            var rabbitMq = configuration.GetSection("RabbitMqOptions");
+            var rabbitMqConnectionString = configuration.GetConnectionString("rabbitmq");
 
-            var healthChecksBuilder = services
-                .AddHealthChecks()
-                // Add a default liveness check to ensure app is responsive
-                .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"])
-                .AddRabbitMQ(serviceProvider =>
-                {
-                    var factory = new ConnectionFactory
+            if (string.IsNullOrEmpty(rabbitMqConnectionString) && !string.IsNullOrEmpty(rabbitMq["HostName"]))
+                rabbitMqConnectionString = $"amqp://{rabbitMq["UserName"]}:{rabbitMq["Password"]}@{rabbitMq["HostName"]}";
+
+            if (!string.IsNullOrEmpty(rabbitMqConnectionString))
+            {
+                services.AddKeyedSingleton<IConnectionFactory>(
+                    RabbitMqFactoryKey,
+                    (_, _) => new ConnectionFactory
                     {
-                        Uri = new Uri(
-                            $"amqp://{rabbitMqOptions.UserName}:{rabbitMqOptions.Password}@{rabbitMqOptions.HostName}"
-                        ),
-                    };
-                    return factory.CreateConnectionAsync();
-                });
+                        Uri = new Uri(rabbitMqConnectionString),
+                        AutomaticRecoveryEnabled = false,
+                    }
+                );
+                services.AddSingleton(sp =>
+                    new RabbitMqHealthConnection(sp.GetRequiredKeyedService<IConnectionFactory>(RabbitMqFactoryKey))
+                );
+                healthChecksBuilder.AddRabbitMQ(sp => sp.GetRequiredService<RabbitMqHealthConnection>().GetConnectionAsync());
+            }
 
-            if (!string.IsNullOrEmpty(mongoOptions.ConnectionString))
+            if (!string.IsNullOrEmpty(mongoConnectionString))
             {
                 healthChecksBuilder.AddMongoDb(
-                    clientFactory: _ => new MongoClient(mongoOptions.ConnectionString),
+                    clientFactory: _ => new MongoClient(mongoConnectionString),
                     name: "MongoDB-Health",
                     failureStatus: HealthStatus.Unhealthy,
                     timeout: TimeSpan.FromSeconds(10)
                 );
             }
 
-            if (!string.IsNullOrEmpty(postgresOptions.ConnectionString))
-                healthChecksBuilder.AddNpgSql(postgresOptions.ConnectionString, name: "Postgres-Health");
+            if (!string.IsNullOrEmpty(postgresConnectionString))
+                healthChecksBuilder.AddNpgSql(postgresConnectionString, name: "Postgres-Health");
 
-            foreach (var (serviceName, connString) in postgresOptions.ConnectionStrings)
+            foreach (var database in configuration.GetSection("PostgresOptions:ConnectionStrings").GetChildren())
             {
-                if (!string.IsNullOrWhiteSpace(connString))
+                if (!string.IsNullOrWhiteSpace(database.Value))
                 {
-                    healthChecksBuilder.AddNpgSql(connString, name: $"Postgres-{serviceName}-Health");
+                    healthChecksBuilder.AddNpgSql(database.Value, name: $"Postgres-{database.Key}-Health");
                 }
             }
 
-            if (!string.IsNullOrEmpty(eventStoreOptions.ConnectionString))
-                healthChecksBuilder.AddEventStore(eventStoreOptions.ConnectionString);
+            if (!string.IsNullOrEmpty(eventStoreConnectionString))
+                healthChecksBuilder.AddEventStore(eventStoreConnectionString);
 
             services
                 .AddHealthChecksUI(setup =>
@@ -76,16 +89,14 @@ public static class Extensions
                     setup.AddHealthCheckEndpoint($"Self Check - {appOptions.Name}", HealthEndpointPath);
                 })
                 .AddInMemoryStorage();
+            services.AddSingleton(new HealthDashboardRegistration());
         }
 
-        services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
         return services;
     }
 
     public static WebApplication UseCustomHealthCheck(this WebApplication app)
     {
-        var healthOptions = app.Configuration.GetOptions<HealthOptions>(nameof(HealthOptions));
-
         if (app.Environment.IsDevelopment())
         {
             app.MapHealthChecks(
@@ -98,9 +109,11 @@ public static class Extensions
             );
         }
 
-        if (healthOptions.Enabled)
+        if (app.Services.GetService<HealthDashboardRegistration>() is not null)
             app.MapHealthChecksUI(options => options.UIPath = "/health-ui");
 
         return app;
     }
+
+    private sealed class HealthDashboardRegistration { }
 }
