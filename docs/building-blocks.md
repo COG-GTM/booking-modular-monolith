@@ -55,18 +55,38 @@ bash scripts/pack-building-blocks.sh 1.0.0-preview.2
 
 The default version is `1.0.0-preview.1`. All packages from one run use the same version; a change
 intended for reuse should get a fresh version so NuGet does not serve an older cached package.
-Add package references in the consuming project, then restore using the absolute path to the local feed
-and your configured upstream source for third-party packages, for example:
+Add package references in the consuming project:
 
 ```xml
 <PackageReference Include="BuildingBlocks.Core" Version="1.0.0-preview.1" />
 <PackageReference Include="BuildingBlocks.Mongo" Version="1.0.0-preview.1" />
 ```
 
+Save this as `NuGet.Config` next to the consuming project, replacing the local source paths with
+absolute paths. The exact contract package mapping keeps `Booking.Contracts.Messages` on the trusted
+feed, even though the public feed has a wildcard mapping.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="building-blocks-local" value="/absolute/path/to/booking-modular-monolith/artifacts/packages" />
+    <add key="booking-local" value="/absolute/path/to/booking-modular-monolith/nuget-feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="booking-local">
+      <package pattern="Booking.Contracts.Messages" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
 ```sh
-dotnet restore path/to/Service.csproj \
-  --source /absolute/path/to/booking-modular-monolith/artifacts/packages \
-  --source /absolute/path/to/booking-modular-monolith/nuget-feed \
-  --source https://api.nuget.org/v3/index.json
+dotnet restore path/to/Service.csproj --configfile path/to/NuGet.Config
 dotnet build path/to/Service.csproj --no-restore
 ```
