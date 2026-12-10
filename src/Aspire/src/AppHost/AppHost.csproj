@@ -25,6 +25,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Api\src\Api.csproj" />
     <ProjectReference Include="..\..\..\Gateway\src\Gateway.csproj" />
+    <ProjectReference Include="..\..\..\Modules\Identity\Host\Identity.Host.csproj" />
+    <ProjectReference Include="..\..\..\Modules\Flight\Host\Flight.Host.csproj" />
+    <ProjectReference Include="..\..\..\Modules\Passenger\Host\Passenger.Host.csproj" />
+    <ProjectReference Include="..\..\..\Modules\Booking\Host\Booking.Host.csproj" />
   </ItemGroup>
 
 </Project>
