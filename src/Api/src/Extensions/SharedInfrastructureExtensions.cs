@@ -36,12 +36,12 @@ public static class SharedInfrastructureExtensions
 
         builder.Services.AddCustomMassTransit(
             builder.Environment,
-            TransportType.InMemory,
             builder.Configuration,
-            typeof(FlightRoot).Assembly,
-            typeof(IdentityRoot).Assembly,
-            typeof(PassengerRoot).Assembly,
-            typeof(BookingRoot).Assembly
+            typeof(ConsumeFilter<>),
+            MessagingModule.For<IdentityRoot>("Identity"),
+            MessagingModule.For<FlightRoot>("Flight"),
+            MessagingModule.For<PassengerRoot>("Passenger"),
+            MessagingModule.For<BookingRoot>("Booking")
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
@@ -71,7 +71,8 @@ public static class SharedInfrastructureExtensions
         app.UseServiceDefaults();
 
         app.UseCustomProblemDetails(error =>
-            error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null);
+            error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null
+        );
 
         app.UseCorrelationId();
 

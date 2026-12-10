@@ -11,7 +11,8 @@ public interface IPersistMessageBackgroundService : IHostedService { }
 public class PersistMessageBackgroundService(
     ILogger<PersistMessageBackgroundService> logger,
     IServiceProvider serviceProvider,
-    IOptions<PersistMessageOptions> options
+    IOptions<PersistMessageOptions> options,
+    IHostApplicationLifetime lifetime
 ) : BackgroundService, IPersistMessageBackgroundService
 {
     private PersistMessageOptions _options = options.Value;
@@ -19,6 +20,13 @@ public class PersistMessageBackgroundService(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("PersistMessage Background Service Start");
+
+        // Wait until every hosted service (including the message bus) has started before publishing.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
+        {
+            await started.Task.WaitAsync(stoppingToken);
+        }
 
         await ProcessAsync(stoppingToken);
     }
@@ -54,7 +62,8 @@ public class PersistMessageBackgroundService<TModule>(
     IServiceProvider serviceProvider,
     IOptions<PersistMessageOptions> options,
     IConfiguration configuration,
-    PersistMessageModuleOptions<TModule> moduleOptions
+    PersistMessageModuleOptions<TModule> moduleOptions,
+    IHostApplicationLifetime lifetime
 ) : BackgroundService, IPersistMessageBackgroundService
 {
     private readonly PersistMessageOptions _options = options.Value;
@@ -76,6 +85,13 @@ public class PersistMessageBackgroundService<TModule>(
         }
 
         logger.LogInformation("PersistMessage Background Service Start for {Module}", moduleOptions.ModuleName);
+
+        // Wait until every hosted service (including the message bus) has started before publishing.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
+        {
+            await started.Task.WaitAsync(stoppingToken);
+        }
 
         await ProcessAsync(stoppingToken);
     }

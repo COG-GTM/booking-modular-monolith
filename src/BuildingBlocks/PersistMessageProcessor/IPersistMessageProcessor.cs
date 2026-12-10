@@ -22,6 +22,13 @@ public interface IPersistMessageProcessor
     )
         where TMessageEnvelope : MessageEnvelope;
 
+    Task<Guid> AddReceivedMessageAsync<TMessageEnvelope>(
+        TMessageEnvelope messageEnvelope,
+        Guid messageId,
+        CancellationToken cancellationToken = default
+    )
+        where TMessageEnvelope : MessageEnvelope;
+
     Task AddInternalMessageAsync<TCommand>(TCommand internalCommand, CancellationToken cancellationToken = default)
         where TCommand : class, IInternalCommand;
 

@@ -25,9 +25,9 @@ public class Program
         builder.Services.AddEasyCaching(options => options.UseInMemory(builder.Configuration, "mem"));
         builder.Services.AddCustomMassTransit(
             builder.Environment,
-            TransportType.RabbitMq,
             builder.Configuration,
-            typeof(BookingRoot).Assembly
+            typeof(ConsumeFilter<>),
+            MessagingModule.For<BookingRoot>(nameof(Booking))
         );
         builder.AddPersistMessageProcessor<BookingRoot>(nameof(Booking));
         builder.AddBookingModules();

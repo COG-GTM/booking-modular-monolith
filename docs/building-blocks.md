@@ -13,7 +13,7 @@ focused references; it does not include test tooling.
 | Mongo | MongoDB contexts and repositories | Core, Web |
 | EventStoreDB | Streams, projections, subscriptions and checkpoints | Core, Exception, Web |
 | MassTransit | In-memory/RabbitMQ transport and consumer registration | Exception, Web |
-| PersistMessageProcessor | PostgreSQL outbox/inbox, delivery adapter, outbox-aware EF behavior and consume filter | EFCore, Polly |
+| PersistMessageProcessor | PostgreSQL outbox/inbox, delivery adapter, outbox-aware EF behavior and consume filter | EFCore, MassTransit, Polly |
 | Jwt | JWT bearer setup, shared policy names and token forwarding | Web |
 | Web | ASP.NET Core endpoint, versioning, configuration and HTTP event header helpers | Core |
 | Validation | FluentValidation and MediatR validation | Core, Exception |
