@@ -9,6 +9,9 @@ services:
       - mongo
 
   booking_gateway:
+    depends_on:
+      booking-host:
+        condition: service_healthy
     environment:
       ReverseProxy__Routes__booking-api__ClusterId: booking-host
       ReverseProxy__Clusters__booking-host__Destinations__primary__Address: http://booking-host:8080
