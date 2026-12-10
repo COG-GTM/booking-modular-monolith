@@ -21,6 +21,13 @@ public static class InfrastructureExtensions
         builder.AddCustomDbContext<PassengerDbContext>(nameof(Passenger));
         builder.AddMongoDbContext<PassengerReadDbContext>();
 
+        var grpcService = PassengerReflection.Descriptor.Services[0].FullName;
+        builder.Services.AddHealthChecks()
+            .AddMongoDb(sp => sp.GetRequiredService<PassengerReadDbContext>().Database,
+                name: "passenger-grpc-mongo", tags: [grpcService], timeout: TimeSpan.FromSeconds(2));
+        builder.Services.AddGrpcHealthChecks(options =>
+            options.Services.Map(grpcService, check => check.Tags.Contains(grpcService)));
+
         builder.Services.AddCustomMediatR();
 
         return builder;

@@ -5,6 +5,7 @@ using BuildingBlocks.Mongo;
 using BuildingBlocks.Web;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.Extensions.Infrastructure;
@@ -33,6 +34,11 @@ public static class InfrastructureExtensions
 
     public static WebApplication UseBookingModules(this WebApplication app)
     {
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains("booking-ready"),
+        });
+
         return app;
     }
 }

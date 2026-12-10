@@ -321,4 +321,7 @@ var api = builder.AddProject<Api>("api")
     .WithHttpEndpoint(port: 3001, name: "api-http")
     .WithHttpsEndpoint(port: 3000, name: "api-https");
 
+api.WithEnvironment("Services__flight__https__0", api.GetEndpoint("api-https"))
+    .WithEnvironment("Services__passenger__https__0", api.GetEndpoint("api-https"));
+
 builder.Build().Run();

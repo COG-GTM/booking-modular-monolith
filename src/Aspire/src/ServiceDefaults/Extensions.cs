@@ -11,7 +11,6 @@ public static class Extensions
     {
         builder.Services.AddCustomHealthCheck();
         builder.AddCustomObservability();
-        builder.Services.AddServiceDiscovery();
 
         builder.Services.ConfigureHttpClientDefaults(http =>
                                                      {
@@ -22,9 +21,6 @@ public static class Extensions
                                                                  options.TotalRequestTimeout.Timeout = timeSpan * 3;
                                                                  options.Retry.MaxRetryAttempts = 3;
                                                              });
-
-                                                         // Turn on service discovery by default
-                                                         http.AddServiceDiscovery();
                                                      });
 
         return builder;

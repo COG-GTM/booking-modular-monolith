@@ -48,6 +48,8 @@ public static class SharedInfrastructureExtensions
         {
             options.Interceptors.Add<GrpcExceptionInterceptor>();
         });
+        builder.Services.AddGrpcHealthChecks(options =>
+            options.Services.Map(string.Empty, check => !check.Tags.Contains("booking-ready")));
 
         builder.Services.AddEasyCaching(options =>
         {
