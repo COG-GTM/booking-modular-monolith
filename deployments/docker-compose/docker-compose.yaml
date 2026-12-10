@@ -436,14 +436,14 @@ services:
       context: ../../
       dockerfile: src/Modules/Identity/Dockerfile
     ports:
-      - "127.0.0.1:5200:8080"
+      - "127.0.0.1:5204:8080"
     volumes:
       - identity-keys:/identity-keys
     environment:
       - PostgresOptions__ConnectionStrings__Identity=Server=postgres;Port=5432;Database=identity_service;User Id=identity_service_user;Password=identity_service_pass
       - RabbitMqOptions__HostName=rabbitmq
-      - AuthOptions__IssuerUri=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5200}
-      - Jwt__Authority=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5200}
+      - AuthOptions__IssuerUri=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5204}
+      - Jwt__Authority=${IDENTITY_SERVICE_ISSUER_URI:-http://localhost:5204}
       - Jwt__MetadataAddress=http://localhost:8080/.well-known/openid-configuration
       - AuthOptions__SeedDemoUsers=${IDENTITY_SERVICE_SEED_DEMO_USERS:-true}
       - AuthOptions__SigningKeyPath=/identity-keys/tempkey.jwk

@@ -9,7 +9,7 @@ From the repository root:
 ```sh
 IDENTITY_SERVICE_BACKGROUND_PROCESSING_ENABLED=true \
   docker compose -f deployments/docker-compose/docker-compose.yaml up -d --build --wait identity-service
-curl -fsS http://localhost:5200/health
+curl -fsS http://localhost:5204/health
 ```
 
 This starts the host, PostgreSQL and RabbitMQ, not the monolith. `/alive` is liveness and `/health` reports dependency readiness. Local Compose and the development launch profile opt into the module's demo users. The existing `client` password grant at `/connect/token` issues a token with scope `booking-modular-monolith`; pass it as a bearer token to `POST /api/v1/identity/register-user`. The developer signing credential, demo client/users, PostgreSQL credentials and HTTP listener are local-development settings, not production defaults to adopt.
