@@ -41,9 +41,24 @@ Use `AddModuleEventDispatcher<TModule, TEventMapper>()` to bind a scoped mapper 
 `AddPersistMessageProcessor<TModule>()` provides the module's PostgreSQL `IEventDelivery<TModule>`
 in the monolith; other hosts can register their own scoped delivery adapter without referencing the
 processor. For untyped dispatch, `AddEventDispatching()` can use a collection of scoped
-`IEventMapper` implementations and an `IEventDelivery`. For HTTP dispatch,
-`AddHttpEventDispatching()` adds correlation and user headers. Unmapped events need no delivery
+`IEventMapper` implementations and an `IEventDelivery`. Unmapped events need no delivery
 registration, but publishing or scheduling a mapped message without one throws.
+
+For HTTP dispatch, `AddHttpEventDispatching()` adds correlation and user headers. Standalone hosts
+must also call `app.UseCorrelationId()` after building the app and before mapping endpoints that
+dispatch events. This middleware stores the incoming `correlationId` header (or generates one if
+it is missing) in request state. Without it, each lookup generates a new ID instead of reusing
+the request's correlation ID.
+
+```csharp
+using BuildingBlocks.Web;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHttpEventDispatching();
+
+var app = builder.Build();
+app.UseCorrelationId();
+```
 
 ## Pack and use a local feed
 
