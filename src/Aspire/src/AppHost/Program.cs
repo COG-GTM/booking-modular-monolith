@@ -25,12 +25,9 @@ var postgres = builder
             e.IsExternal = false;
         }
     )
-    .WithArgs("-c", "wal_level=logical", "-c", "max_prepared_transactions=10");
-
-if (builder.ExecutionContext.IsPublishMode)
-{
-    postgres.WithDataVolume("postgres-data").WithLifetime(ContainerLifetime.Persistent);
-}
+    .WithArgs("-c", "wal_level=logical", "-c", "max_prepared_transactions=10")
+    .WithDataVolume(useMonolith ? "postgres-data" : "booking-services-postgres-data")
+    .WithLifetime(ContainerLifetime.Persistent);
 
 var flightDb = postgres.AddDatabase("flight-db", useMonolith ? "flight" : "flight_service");
 var passengerDb = postgres.AddDatabase("passenger-db", useMonolith ? "passenger" : "passenger_service");
@@ -57,12 +54,8 @@ var mongo = builder
             e.IsExternal = false;
         }
     )
-    .WithDataVolume("mongo-data");
-
-if (builder.ExecutionContext.IsPublishMode)
-{
-    mongo.WithLifetime(ContainerLifetime.Persistent);
-}
+    .WithDataVolume("mongo-data")
+    .WithLifetime(ContainerLifetime.Persistent);
 
 var redis = builder
     .AddRedis("redis")
@@ -102,14 +95,9 @@ var eventstore = builder
         }
     )
     .WithEndpoint(port: 1113, targetPort: 1113, name: "tcp", isProxied: true, isExternal: false)
-    .WithHttpHealthCheck("/health/live", statusCode: (int)HttpStatusCode.NoContent, endpointName: "http");
-
-if (builder.ExecutionContext.IsPublishMode)
-{
-    eventstore
-        .WithDataVolume(useMonolith ? "eventstore-data" : "booking-eventstore-data")
-        .WithLifetime(ContainerLifetime.Persistent);
-}
+    .WithHttpHealthCheck("/health/live", statusCode: (int)HttpStatusCode.NoContent, endpointName: "http")
+    .WithDataVolume(useMonolith ? "eventstore-data" : "booking-eventstore-data")
+    .WithLifetime(ContainerLifetime.Persistent);
 
 // 2. Messaging Services
 var rabbitmqUsername = builder.AddParameter("rabbitmq-username", "guest", secret: true);
