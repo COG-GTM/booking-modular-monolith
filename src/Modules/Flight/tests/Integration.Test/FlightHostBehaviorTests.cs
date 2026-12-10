@@ -21,6 +21,7 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using RabbitMQ.Client;
 using Testcontainers.MongoDb;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
@@ -159,6 +160,8 @@ public class FlightHostBehaviorTests(FlightHostContainerFixture fixture) : IClas
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         using var client = fixture.ActiveHost.CreateClient();
 
+        var brokerFactory = fixture.ActiveHost.Services.GetRequiredKeyedService<IConnectionFactory>("rabbitmq-health");
+        Assert.Equal(fixture.RabbitMqUri.Port, brokerFactory.Uri.Port);
         var readyResponse = await client.GetAsync("/health/ready", timeout.Token);
         Assert.Equal(HttpStatusCode.OK, readyResponse.StatusCode);
         Assert.Equal("Healthy", await readyResponse.Content.ReadAsStringAsync(timeout.Token));

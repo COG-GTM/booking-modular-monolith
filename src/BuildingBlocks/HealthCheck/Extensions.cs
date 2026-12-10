@@ -47,22 +47,25 @@ public static class Extensions
             {
                 services.AddKeyedSingleton<IConnectionFactory>(
                     RabbitMqFactoryKey,
-                    (_, _) =>
+                    (sp, _) =>
                     {
+                        var currentConfiguration = sp.GetService<IConfiguration>() ?? configuration;
+                        var connectionString = currentConfiguration.GetConnectionString("rabbitmq");
+                        var options = currentConfiguration.GetSection("RabbitMqOptions");
                         var factory = new ConnectionFactory { AutomaticRecoveryEnabled = false };
-                        if (!string.IsNullOrEmpty(rabbitMqConnectionString))
+                        if (!string.IsNullOrEmpty(connectionString))
                         {
-                            factory.Uri = new Uri(rabbitMqConnectionString);
+                            factory.Uri = new Uri(connectionString);
                         }
                         else
                         {
-                            factory.HostName = rabbitMq["HostName"]!;
-                            factory.Port = rabbitMq.GetValue<ushort?>("Port") ?? 5672;
-                            factory.VirtualHost = rabbitMq["VirtualHost"] is { Length: > 0 } virtualHost
+                            factory.HostName = options["HostName"]!;
+                            factory.Port = options.GetValue<ushort?>("Port") ?? 5672;
+                            factory.VirtualHost = options["VirtualHost"] is { Length: > 0 } virtualHost
                                 ? virtualHost
                                 : "/";
-                            factory.UserName = rabbitMq["UserName"] ?? factory.UserName;
-                            factory.Password = rabbitMq["Password"] ?? factory.Password;
+                            factory.UserName = options["UserName"] ?? factory.UserName;
+                            factory.Password = options["Password"] ?? factory.Password;
                         }
 
                         return factory;
