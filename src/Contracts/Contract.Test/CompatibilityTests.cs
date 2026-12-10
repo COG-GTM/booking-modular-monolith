@@ -1,0 +1,105 @@
+using System.Reflection;
+using System.Text.Json;
+using BuildingBlocks.Core.Event;
+using Google.Protobuf.Reflection;
+using Xunit;
+
+namespace Booking.Contracts.Test;
+
+public class CompatibilityTests
+{
+    [Fact]
+    public void PublishedMessagesPreserveTheirContract()
+    {
+        var messages = typeof(IIntegrationEvent)
+            .Assembly.GetExportedTypes()
+            .Where(type => !type.IsAbstract && typeof(IIntegrationEvent).IsAssignableFrom(type));
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        json.MakeReadOnly(populateMissingResolver: true);
+
+        var current = messages.SelectMany(type =>
+            json.GetTypeInfo(type)
+                .Properties.Where(property => property.Get is not null && property.Set is not null)
+                .Select(property => $"property {type.FullName}.{property.Name} {property.PropertyType.FullName}")
+                .Prepend($"event {type.FullName}")
+        );
+        AssertCompatible("messages.baseline", current);
+    }
+
+    [Fact]
+    public void GeneratedGrpcDescriptorsPreserveTheirContract()
+    {
+        var files = typeof(global::Flight.FlightReflection)
+            .Assembly.GetTypes()
+            .Select(type => type.GetProperty("Descriptor", BindingFlags.Public | BindingFlags.Static))
+            .Where(property => property?.PropertyType == typeof(FileDescriptor))
+            .Select(property => (FileDescriptor)property!.GetValue(null)!);
+
+        AssertCompatible("grpc.baseline", files.SelectMany(DescribeFile));
+    }
+
+    [Theory]
+    [InlineData(
+        "property contracts.UserCreated.passportNumber System.String",
+        "property contracts.UserCreated.passportNumber System.Int32"
+    )]
+    [InlineData("field flight.Request.id 1 String Optional - -", "field flight.Request.id 2 String Optional - -")]
+    [InlineData("field flight.Request.id 1 String Optional - -", "field flight.Request.id 1 Int32 Optional - -")]
+    [InlineData(
+        "rpc flight.FlightService.GetById flight.Request flight.Response False False",
+        "rpc flight.FlightService.FetchById flight.Request flight.Response False False"
+    )]
+    public void IncompatibleChangesAreDetected(string deployed, string replacement)
+    {
+        Assert.Equal(new[] { deployed }, MissingEntries([deployed], [replacement]));
+    }
+
+    [Fact]
+    public void AdditiveChangesAreCompatible()
+    {
+        const string deployed = "field flight.Request.id 1 String Optional - -";
+        Assert.Empty(MissingEntries([deployed], [deployed, "field flight.Request.extra 2 String Optional - -"]));
+    }
+
+    private static void AssertCompatible(string baseline, IEnumerable<string> current)
+    {
+        var deployed = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, baseline));
+        var missing = MissingEntries(deployed, current);
+
+        Assert.True(missing.Length == 0, $"Incompatible entries in {baseline}:\n{string.Join('\n', missing)}");
+    }
+
+    private static string[] MissingEntries(IEnumerable<string> baseline, IEnumerable<string> current) =>
+        baseline.Except(current, StringComparer.Ordinal).ToArray();
+
+    private static IEnumerable<string> DescribeFile(FileDescriptor file) =>
+        file
+            .MessageTypes.SelectMany(DescribeMessage)
+            .Concat(file.EnumTypes.SelectMany(DescribeEnum))
+            .Concat(
+                file.Services.SelectMany(service =>
+                    service
+                        .Methods.Select(method =>
+                            $"rpc {method.FullName} {method.InputType.FullName} {method.OutputType.FullName} {method.IsClientStreaming} {method.IsServerStreaming}"
+                        )
+                        .Prepend($"service {service.FullName}")
+                )
+            );
+
+    private static IEnumerable<string> DescribeMessage(MessageDescriptor message) =>
+        message
+            .Fields.InFieldNumberOrder()
+            .Select(field =>
+            {
+                var proto = field.ToProto();
+                var type = proto.HasTypeName ? proto.TypeName : "-";
+                var oneof = field.ContainingOneof?.Name ?? "-";
+                return $"field {field.FullName} {field.FieldNumber} {field.FieldType} {proto.Label} {type} {oneof}";
+            })
+            .Prepend($"message {message.FullName}")
+            .Concat(message.NestedTypes.SelectMany(DescribeMessage))
+            .Concat(message.EnumTypes.SelectMany(DescribeEnum));
+
+    private static IEnumerable<string> DescribeEnum(EnumDescriptor @enum) =>
+        @enum.Values.Select(value => $"enum-value {value.FullName} {value.Number}").Prepend($"enum {@enum.FullName}");
+}

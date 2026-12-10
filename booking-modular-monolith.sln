@@ -137,6 +137,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Passenger.Host", "src\Modul
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Passenger.Host.Test", "src\Modules\Passenger\tests\Passenger.Host.Test\Passenger.Host.Test.csproj", "{CD2DE59A-9FD0-42FE-9CE7-BF968D03A951}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Contract.Test", "src\Contracts\Contract.Test\Contract.Test.csproj", "{39280F3D-F4AB-4645-9466-3A217F47DF9E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -678,6 +680,18 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|x64.Build.0 = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Debug|x86.Build.0 = Debug|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|x64.ActiveCfg = Release|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|x64.Build.0 = Release|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|x86.ActiveCfg = Release|Any CPU
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{1243F5C6-10AA-4690-8551-33FDB42569EA} = {DAD4BAFD-875B-47BB-B938-7EA8BB92B05E}
@@ -745,5 +759,6 @@ Global
 		{97D3F280-F5BC-4D65-9097-E9502DDDF91A} = {BAD69475-3245-487E-9EC9-AEE8DEE05F2D}
 		{1A514E05-B7FA-4CFA-8BB3-783F67EBCA27} = {BAD69475-3245-487E-9EC9-AEE8DEE05F2D}
 		{4ADB745C-EE77-4C41-B2DD-8B6464C1388E} = {F97E74F9-A003-45D2-8830-DD4DE84C8EA8}
+		{39280F3D-F4AB-4645-9466-3A217F47DF9E} = {07818213-BFC0-8DE9-A8D9-7988B452CEFF}
 	EndGlobalSection
 EndGlobal

@@ -14,6 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  cross-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
+
+      - name: Check wire contract compatibility
+        run: dotnet test src/Contracts/Contract.Test/Contract.Test.csproj -c Release
+
+      - name: Exercise booking across standalone services
+        run: bash scripts/run-cross-service-e2e.sh
+
   ci:
     runs-on: ubuntu-latest
 

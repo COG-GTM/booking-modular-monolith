@@ -4,16 +4,20 @@ using Booking.Booking.Features.CreatingBook.V1;
 using Booking.Booking.Models;
 using Booking.Data;
 using BuildingBlocks.Constants;
+using BuildingBlocks.Contracts.EventBus.Messages;
 using BuildingBlocks.EventStoreDB.Events;
+using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.TestBase;
 using EventStore.Client;
 using Flight;
 using Grpc.Core;
 using Integration.Test.Fakes;
+using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -27,6 +31,7 @@ using Testcontainers.RabbitMq;
 using WebMotions.Fake.Authentication.JwtBearer;
 using Xunit;
 using BookingProgram = Booking.Host.Program;
+using BookingRoot = global::Booking.BookingRoot;
 
 namespace Integration.Test.Booking.Features;
 
@@ -84,6 +89,11 @@ public class BookingHostTests
         }
         postgresConnection.Database = outboxDatabase;
 
+        var published = new TaskCompletionSource<(Guid BookingId, Guid? MessageId)>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        await using var subscriber = await StartBookingSubscriber(rabbit, published);
+
         await using var factory = new WebApplicationFactory<BookingProgram>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(Environments.Production);
@@ -95,6 +105,7 @@ public class BookingHostTests
                             ["ConnectionStrings:booking-persist-message"] = postgresConnection.ConnectionString,
                             ["ConnectionStrings:mongo"] = mongo.GetConnectionString(),
                             ["ConnectionStrings:rabbitmq"] = rabbit.GetConnectionString(),
+                            ["PersistMessageOptions:Interval"] = "1",
                             ["EventStoreOptions:ConnectionString"] = eventStore.GetConnectionString(),
                             ["MongoOptions:Services:Booking:DatabaseName"] = readDatabase,
                             ["Grpc:FlightAddress"] = "http://flight",
@@ -173,6 +184,48 @@ public class BookingHostTests
         );
         Assert.Equal("Test", document.PassengerInfo.Name);
         Assert.Equal("33F", document.Trip.SeatNumber);
+
+        var received = await published.Task.WaitAsync(deadline.Token);
+        Assert.Equal(document.BookId, received.BookingId);
+        var outbox = scope.ServiceProvider.GetRequiredService<PersistMessageDbContext<BookingRoot>>();
+        Assert.Equal(outboxDatabase, outbox.Database.GetDbConnection().Database);
+        var outboxId = Assert.IsType<Guid>(received.MessageId);
+        var row = await outbox.PersistMessage.AsNoTracking().SingleAsync(row => row.Id == outboxId, deadline.Token);
+        Assert.Equal(MessageDeliveryType.Outbox, row.DeliveryType);
+    }
+
+    private static async Task<StartedBus> StartBookingSubscriber(
+        RabbitMqContainer rabbit,
+        TaskCompletionSource<(Guid BookingId, Guid? MessageId)> published
+    )
+    {
+        var bus = Bus.Factory.CreateUsingRabbitMq(config =>
+        {
+            config.Host(new Uri(rabbit.GetConnectionString()));
+            config.ReceiveEndpoint(
+                $"booking-host-test-{Guid.NewGuid():N}",
+                endpoint =>
+                {
+                    endpoint.Handler<BookingCreated>(context =>
+                    {
+                        published.TrySetResult((context.Message.Id, context.MessageId));
+                        return Task.CompletedTask;
+                    });
+                }
+            );
+        });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await bus.StartAsync(deadline.Token);
+        return new StartedBus(bus);
+    }
+
+    private sealed class StartedBus(IBusControl bus) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await bus.StopAsync(deadline.Token);
+        }
     }
 
     private sealed class FlightEndpoint : FlightGrpcService.FlightGrpcServiceBase
