@@ -108,10 +108,20 @@ public sealed class GatewayRoutingTests : IAsyncLifetime
         Assert.Equal(path, forwarded.Path);
     }
 
-    [Fact]
-    public async Task identity_routes_preserve_the_public_host_for_issuer_urls()
+    [Theory]
+    [InlineData("/connect/token", false)]
+    [InlineData("/.well-known/openid-configuration", false)]
+    [InlineData("/api/v1/flight/get-available-flights", true)]
+    [InlineData("/openapi/v1.json", false)]
+    public async Task routes_preserve_the_public_host_for_generated_urls(string path, bool authenticated)
     {
-        using var response = await _client.PostAsync("/connect/token", null);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (authenticated)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _issuer.CreateToken());
+        }
+
+        using var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("localhost", Assert.Single(_monolith.Requests).Headers["Host"]);
