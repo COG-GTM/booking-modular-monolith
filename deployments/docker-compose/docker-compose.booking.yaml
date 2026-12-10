@@ -27,7 +27,7 @@ services:
       ConnectionStrings__mongo: mongodb://mongo:27017
       ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672
       EventStoreOptions__ConnectionString: esdb://booking-eventstore:2113?tls=false
-      Grpc__FlightAddress: http://flight
+      Grpc__FlightAddress: ${BOOKING_FLIGHT_GRPC_ADDRESS:-http://flight}
       Grpc__PassengerAddress: http://passenger
       Services__flight__http__0: http://booking-modular-monolith:3002
       Services__passenger__http__0: http://booking-modular-monolith:3002
