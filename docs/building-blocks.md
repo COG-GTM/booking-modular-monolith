@@ -30,6 +30,12 @@ focused references; it does not include test tooling.
 
 `BuildingBlocks.HealthCheck` brings in the MongoDB, PostgreSQL, EventStoreDB, and RabbitMQ health-check providers, plus EF Core through the HealthChecks UI in-memory storage package, even when the dashboard is disabled.
 
+For a standalone host using Swagger UI, reference both `BuildingBlocks.OpenApi` and
+`BuildingBlocks.Web`. Before `builder.Build()`, call `builder.Services.AddAspnetOpenApi()` and
+`builder.Services.AddCustomVersioning()` (from `BuildingBlocks.Web`) to register the versioned API
+explorer. Then call `app.UseAspnetOpenApi()`. The OpenApi package brings in the API explorer library
+but does not register the version explorer or depend on `BuildingBlocks.Web`.
+
 [`Booking.csproj`](../src/Modules/Booking/src/Booking.csproj) is an example that builds with Mongo
 and EventStoreDB but without EF Core, the SQL-backed outbox, or TestBase. `Core` uses MediatR,
 MassTransit abstractions (for existing message IDs and topology metadata), Google.Protobuf and Sieve;
