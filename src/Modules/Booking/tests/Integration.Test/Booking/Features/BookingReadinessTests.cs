@@ -1,6 +1,8 @@
 using System.Net;
 using Api.Extensions;
 using Booking.Extensions.Infrastructure;
+using Grpc.Health.V1;
+using Grpc.Net.Client;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +33,7 @@ public class BookingReadinessTests
         await using var app = builder.Build();
         app.UserSharedInfrastructure();
         app.UseBookingModules(includeHostReadiness: true);
+        app.MapGrpcHealthChecksService();
         await app.StartAsync();
 
         var options = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>();
@@ -41,6 +44,16 @@ public class BookingReadinessTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
         using var liveness = await client.GetAsync("/health/live");
         Assert.Equal(HttpStatusCode.OK, liveness.StatusCode);
+
+        using var channel = GrpcChannel.ForAddress(client.BaseAddress!, new GrpcChannelOptions { HttpClient = client });
+        var health = new Health.HealthClient(channel);
+        var response = await health.CheckAsync(new HealthCheckRequest());
+        Assert.Equal(
+            checkName == "booking-outbox"
+                ? HealthCheckResponse.Types.ServingStatus.Serving
+                : HealthCheckResponse.Types.ServingStatus.NotServing,
+            response.Status
+        );
     }
 
     [Theory]

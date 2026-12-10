@@ -80,7 +80,12 @@ public static class SharedInfrastructureExtensions
             nameof(Booking)
         );
         if (!string.IsNullOrWhiteSpace(bookingOutbox))
-            checks.AddNpgSql(bookingOutbox, name: "booking-outbox", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
+            checks.AddNpgSql(
+                bookingOutbox,
+                name: "booking-outbox",
+                tags: ["booking-ready", "ready"],
+                timeout: TimeSpan.FromSeconds(2)
+            );
     }
 
     public static WebApplication UserSharedInfrastructure(this WebApplication app)
