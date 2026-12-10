@@ -4,11 +4,14 @@
 
 ## Run locally
 
-From the repository root:
+From the repository root, after following the [monolith's HTTPS setup](../../../../README.md), start both hosts with Flight background processing enabled only in the standalone host:
 
 ```sh
 compose=deployments/docker-compose/docker-compose.yaml
-FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=true docker compose -f "$compose" up --build -d flight-service
+MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=false \
+  docker compose -f "$compose" up --build -d eventstore booking_modular_monolith &&
+FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=true \
+  docker compose -f "$compose" up --build --wait flight-service
 curl --fail http://localhost:5200/health/ready
 ```
 
