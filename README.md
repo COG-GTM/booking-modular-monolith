@@ -233,7 +233,7 @@ Topology__UseMonolith=true aspire run
 ```
 
 The two Aspire modes are mutually exclusive: only the selected hosts run background
-workers and consumers. The split mode uses fresh service databases; switching mode is
+workers and consumers. The split mode uses separate service databases; switching mode is
 not a live data or identity migration. The standalone API and Docker Compose commands
 below are unchanged. Local HTTP, gRPC and demo credentials are for development only.
 
@@ -267,9 +267,16 @@ dotnet test
 
 > ### Documentation Apis
 
-For checking `API documentation`, navigate to `/swagger` for `Swagger OpenAPI` or `/scalar/v1` for `Scalar OpenAPI` to visit list of endpoints.
+The split Aspire gateway does not serve API documentation. In Development, open
+`/swagger` or `/scalar/v1` on the Passenger host's HTTP URL shown in the Aspire
+dashboard. The Identity, Flight, and Booking hosts do not expose these pages.
+In monolith mode, open those paths on the monolith API's own URL (for Aspire,
+`https://localhost:3000`).
 
-As part of API testing, I created the [booking.rest](./booking.rest) file which can be run with the [REST Client](https://github.com/Huachao/vscode-restclient) `VSCode plugin`.
+Use [booking.rest](./booking.rest) with the VS Code [REST Client](https://github.com/Huachao/vscode-restclient)
+extension to send requests through the gateway at `http://localhost:5100`.
+If running the monolith API directly without the gateway, set the file's base URL
+to the API's HTTPS URL instead.
 
 # Support
 
