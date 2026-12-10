@@ -6,7 +6,7 @@ The four Booking modules use [`Booking.Contracts.Messages`](../src/Contracts/Boo
 <PackageReference Include="Booking.Contracts.Messages" Version="[1.0.0]" />
 ```
 
-Repository builds restore the checked-in package using [NuGet.Config](../NuGet.Config); no package bootstrap is required. To use it outside this repository, add the local feed directory as a NuGet source for that project. If the project uses `packageSourceMapping`, map `Booking.Contracts.Messages` to that source as shown in this repository's configuration.
+Repository builds restore the checked-in package using [NuGet.Config](../NuGet.Config); no package bootstrap is required. To use it outside this repository, add the trusted local feed directory as a NuGet source and configure `packageSourceMapping` so that `Booking.Contracts.Messages` can resolve only from that source, as shown in this repository's configuration.
 
 ## Compatibility
 
