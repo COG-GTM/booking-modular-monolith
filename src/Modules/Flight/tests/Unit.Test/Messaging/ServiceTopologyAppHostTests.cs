@@ -25,6 +25,17 @@ public class ServiceTopologyAppHostTests
         AssertDataVolume(builder.Resources.Single(resource => resource.Name == "eventstore"), eventStoreVolume);
     }
 
+    [Fact]
+    public async Task should_wait_for_passenger_before_starting_identity()
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>();
+
+        var identity = builder.Resources.Single(resource => resource.Name == "identity");
+        var passenger = builder.Resources.Single(resource => resource.Name == "passenger");
+        identity.Annotations.OfType<WaitAnnotation>().Should().Contain(wait => wait.Resource == passenger);
+        passenger.Annotations.OfType<WaitAnnotation>().Should().NotContain(wait => wait.Resource == identity);
+    }
+
     private static void AssertDataVolume(IResource resource, string volume)
     {
         resource.Annotations.OfType<ContainerMountAnnotation>().Should().Contain(mount => mount.Source == volume);

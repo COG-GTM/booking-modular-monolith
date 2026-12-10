@@ -373,6 +373,9 @@ else
         .WithReference(mongo)
         .WaitFor(mongo)
         .WithHttpHealthCheck("/health/ready", endpointName: "http");
+    // Passenger must bind its UserCreated queue before Identity publishes its seeded users.
+    identity.WaitFor(passenger);
+
     var booking = AddModule<Booking_Host>("booking", "Booking", bookingPersistMessageDb, "booking-persist-message")
         .WithHttpEndpoint()
         .WithReference(mongo)
