@@ -15,7 +15,7 @@ ARB triggers: **T6**, introducing Actions-to-registry write authorization for pr
 
 ## Decision
 
-We will run path-filtered build and test workflows for the four hosts and gateway; validate images and shared packages on pull requests; and publish SHA-tagged images and bumped NuGet package groups on pushes to the approved branches. Both destinations use GitHub Packages, with job-scoped permissions and repository-linked package metadata. Existing monolith CI and package restore remain in place. Deployment is a separate decision.
+We will run path-filtered build and test workflows for the four hosts and gateway and validate images and shared packages on pull requests. Pushes to `main` and `devin/ab-488-v4` can publish SHA-tagged images. Only pushes to `main` can publish bumped NuGet package groups; integration pushes verify and pack them. Both destinations use GitHub Packages, with job-scoped permissions and repository-linked package metadata. Existing monolith CI and package restore remain in place. Deployment is a separate decision.
 
 ## Alternatives considered
 
@@ -59,7 +59,7 @@ C4Container
 - **Data classification:** Source-derived images and libraries, without runtime records or deployment secrets.
 - **Encryption at rest:** GitHub-managed storage; provider controls to be confirmed by ARB.
 - **Encryption in transit:** HTTPS to both registries.
-- **AuthN / AuthZ:** Only push jobs on approved branches can publish. Validation jobs have read permissions. Package visibility and consumer read access must follow repository and organization policy.
+- **AuthN / AuthZ:** Only push jobs on approved branches can publish images; NuGet publishing is limited to pushes to `main`. Validation jobs have read permissions. Package visibility and consumer read access must follow repository and organization policy.
 - **Secrets:** Ephemeral GitHub job token; no added long-lived credentials.
 - **Audit logging:** GitHub Actions runs, commit SHA image tags, package versions, and GitHub package audit events as available.
 - **Data residency / regions:** GitHub-managed; no new regional infrastructure. Release owner to confirm organization requirements.
@@ -91,7 +91,7 @@ C4Container
 ## Consequences
 
 - Positive: Services produce independent, traceable artifacts; consumers can pin shared versions.
-- Negative / risks: Shared inputs trigger multiple builds; publishing branches share the package version namespace.
+- Negative / risks: Shared inputs trigger multiple builds; integration package versions cannot be installed from the registry until published from `main`.
 - Follow-ups: Confirm registry visibility and access with the organization owner before rollout, and configure deployment separately.
 
 ## Open questions

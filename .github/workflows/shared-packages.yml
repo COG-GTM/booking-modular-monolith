@@ -63,7 +63,7 @@ jobs:
           fi
       - name: Stage bumped packages
         id: stage
-        if: github.event_name == 'push' && steps.pack.outputs.version-changed == 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pack.outputs.version-changed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: shared-nuget-release
@@ -71,7 +71,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && needs.pack.outputs.artifact-id != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.pack.outputs.artifact-id != ''
     needs: pack
     runs-on: ubuntu-latest
     permissions:
