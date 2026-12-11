@@ -125,6 +125,9 @@ public sealed class GatewayCutoverDecommissionTests : IAsyncLifetime
             ["ReverseProxy:Routes:flight-api-canary:RateLimiterPolicy"] = "per-client",
             ["ReverseProxy:Routes:flight-api-canary:Order"] = "-10",
             ["ReverseProxy:Routes:flight-api-canary:Match:Path"] = "/api/{version}/flight/{**catch-all}",
+            ["ReverseProxy:Routes:flight-api-canary:Match:Methods:0"] = "GET",
+            ["ReverseProxy:Routes:flight-api-canary:Match:Methods:1"] = "HEAD",
+            ["ReverseProxy:Routes:flight-api-canary:Match:Methods:2"] = "OPTIONS",
             ["ReverseProxy:Routes:flight-api-canary:Match:Headers:0:Name"] = "X-Canary-Route",
             ["ReverseProxy:Routes:flight-api-canary:Match:Headers:0:Values:0"] = "flight-service",
             ["ReverseProxy:Routes:flight-api-canary:Match:Headers:0:Mode"] = "ExactHeader",
@@ -139,15 +142,28 @@ public sealed class GatewayCutoverDecommissionTests : IAsyncLifetime
             "flight-service",
             await GetDownstreamAsync(client, FlightPath, ("X-Canary-Route", "flight-service"))
         );
+
+        // Write methods must stay on the active monolith owner even with the read-only canary header.
+        Assert.Equal(
+            "monolith",
+            await SendDownstreamAsync(client, HttpMethod.Post, FlightPath, ("X-Canary-Route", "flight-service"))
+        );
     }
 
-    private async Task<string> GetDownstreamAsync(
+    private Task<string> GetDownstreamAsync(
         HttpClient client,
+        string path,
+        params (string Name, string Value)[] extraHeaders
+    ) => SendDownstreamAsync(client, HttpMethod.Get, path, extraHeaders);
+
+    private async Task<string> SendDownstreamAsync(
+        HttpClient client,
+        HttpMethod method,
         string path,
         params (string Name, string Value)[] extraHeaders
     )
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _issuer.CreateToken());
         foreach (var (name, value) in extraHeaders)
             request.Headers.Add(name, value);

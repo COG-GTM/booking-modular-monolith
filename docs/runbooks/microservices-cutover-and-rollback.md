@@ -64,6 +64,7 @@ YARP supports higher-priority header-matched routes alongside the default route.
       "Order": -10,
       "Match": {
         "Path": "/api/{version}/flight/{**catch-all}",
+        "Methods": ["GET", "HEAD", "OPTIONS"],
         "Headers": [
           { "Name": "X-Canary-Route", "Values": ["flight-service"], "Mode": "ExactHeader" }
         ]
