@@ -2,6 +2,7 @@ using Booking;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
+using BuildingBlocks.Mongo;
 using BuildingBlocks.OpenApi;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
@@ -12,6 +13,8 @@ using Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Passenger;
+using PersistMessageExtensions = BuildingBlocks.PersistMessageProcessor.Extensions;
+using PostgresExtensions = BuildingBlocks.EFCore.Extensions;
 
 namespace Api.Extensions;
 
@@ -26,6 +29,11 @@ public static class SharedInfrastructureExtensions
         Console.WriteLine(FiggleFonts.Standard.Render(appOptions.Name));
 
         builder.AddServiceDefaults();
+        AddMonolithPostgresReadiness(builder);
+        if (builder.Configuration.IsModuleEnabled(nameof(Booking)))
+            builder
+                .Services.AddHealthChecks()
+                .AddModuleMongoReadiness(nameof(Booking), "booking-mongo", "booking-ready");
 
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
@@ -74,11 +82,50 @@ public static class SharedInfrastructureExtensions
         return builder;
     }
 
-    public static WebApplication UserSharedInfrastructure(this WebApplication app)
+    private static void AddMonolithPostgresReadiness(WebApplicationBuilder builder)
+    {
+        var checks = builder.Services.AddHealthChecks();
+        AddPostgresCheck(
+            nameof(Identity),
+            "identity-postgres",
+            config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Identity)),
+            ["ready"]
+        );
+        AddPostgresCheck(
+            nameof(Passenger),
+            "passenger-postgres",
+            config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Passenger)),
+            ["ready"]
+        );
+        AddPostgresCheck(
+            nameof(Booking),
+            "booking-outbox",
+            config => PersistMessageExtensions.ResolvePersistMessageConnectionString(config, nameof(Booking)),
+            ["booking-ready", "ready"]
+        );
+
+        void AddPostgresCheck(string moduleName, string name, Func<IConfiguration, string?> resolve, string[] tags)
+        {
+            if (
+                builder.Configuration.IsModuleEnabled(moduleName)
+                && !string.IsNullOrWhiteSpace(resolve(builder.Configuration))
+            )
+                checks.AddNpgSql(
+                    provider =>
+                        resolve(provider.GetRequiredService<IConfiguration>())
+                        ?? throw new InvalidOperationException($"The connection string for {name} is required."),
+                    name: name,
+                    tags: tags,
+                    timeout: TimeSpan.FromSeconds(2)
+                );
+        }
+    }
+
+    public static WebApplication UserSharedInfrastructure(this WebApplication app, bool mapReadiness = false)
     {
         var appOptions = app.Configuration.GetOptions<AppOptions>(nameof(AppOptions));
 
-        app.UseServiceDefaults();
+        app.UseServiceDefaults(mapReadiness: mapReadiness);
 
         app.UseCustomProblemDetails(error =>
             error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null

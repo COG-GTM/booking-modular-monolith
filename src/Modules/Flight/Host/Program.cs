@@ -41,7 +41,7 @@ public sealed class Program
 
         var app = builder.Build();
 
-        app.UseServiceDefaults();
+        app.UseServiceDefaults(mapReadiness: false);
         app.UseCustomProblemDetails(error =>
             error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null
         );
@@ -52,10 +52,6 @@ public sealed class Program
         app.UseFlightModules();
         app.MapMinimalEndpoints();
         app.MapGrpcHealthChecksService();
-        app.MapHealthChecks(
-            "/health/live",
-            new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") }
-        );
         app.MapHealthChecks(
             "/health/ready",
             new HealthCheckOptions { Predicate = check => IsReadyCheck(check.Name, check.Tags) }

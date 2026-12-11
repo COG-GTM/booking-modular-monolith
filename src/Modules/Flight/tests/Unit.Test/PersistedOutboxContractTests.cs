@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using BuildingBlocks.Contracts.EventBus.Messages;
 using BuildingBlocks.Core.Event;
@@ -13,6 +14,52 @@ namespace Unit.Test;
 
 public class PersistedOutboxContractTests
 {
+    [Fact]
+    public async Task should_restore_the_request_trace_when_an_outbox_message_is_published_later()
+    {
+        await using var dbContext = CreateDbContext();
+        var publishEndpoint = Substitute.For<IPublishEndpoint>();
+        var processor = CreateProcessor(dbContext, publishEndpoint);
+        ActivityContext dispatch = default;
+        ActivitySpanId dispatchParent = default;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Booking.Outbox",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity =>
+            {
+                if (activity.TraceStateString == "vendor=sample")
+                {
+                    dispatch = activity.Context;
+                    dispatchParent = activity.ParentSpanId;
+                }
+            },
+        };
+        ActivitySource.AddActivityListener(listener);
+        var notification = new LocalEvent(Guid.NewGuid());
+        ActivityContext original;
+        using (var request = new Activity("request").SetIdFormat(ActivityIdFormat.W3C).Start())
+        {
+            request.TraceStateString = "vendor=sample";
+            original = request.Context;
+            await processor.PublishMessageAsync(new MessageEnvelope(notification));
+        }
+
+        var outboxId = await dbContext.PersistMessage.Select(row => row.Id).SingleAsync();
+        await processor.ProcessAsync(outboxId, MessageDeliveryType.Outbox);
+
+        Assert.Equal(original.TraceId, dispatch.TraceId);
+        Assert.Equal(original.SpanId, dispatchParent);
+        Assert.NotEqual(original.SpanId, dispatch.SpanId);
+        await publishEndpoint
+            .Received(1)
+            .Publish(
+                Arg.Is<object>(message => notification.Equals(message)),
+                Arg.Any<IPipe<PublishContext>>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
     [Fact]
     public async Task should_replay_an_outbox_row_written_before_the_contract_moved()
     {

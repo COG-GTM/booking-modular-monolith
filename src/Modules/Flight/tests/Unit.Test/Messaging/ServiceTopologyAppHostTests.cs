@@ -37,6 +37,16 @@ public class ServiceTopologyAppHostTests
     }
 
     [Fact]
+    public async Task should_probe_standalone_identity_readiness()
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>();
+
+        var identity = builder.Resources.Single(resource => resource.Name == "identity");
+        var probe = Assert.Single(identity.Annotations.OfType<HealthCheckAnnotation>());
+        Assert.Contains("_/health/ready_", probe.Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task should_wait_for_all_split_destinations_before_starting_gateway()
     {
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>();

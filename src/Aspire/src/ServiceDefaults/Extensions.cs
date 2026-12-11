@@ -26,9 +26,13 @@ public static class Extensions
         return builder;
     }
 
-    public static WebApplication UseServiceDefaults(this WebApplication app)
+    public static WebApplication UseServiceDefaults(
+        this WebApplication app,
+        bool mapReadiness = true,
+        bool includeReadinessInLegacyHealth = false
+    )
     {
-        app.UseCustomHealthCheck();
+        app.UseCustomHealthCheck(mapReadiness, includeReadinessInLegacyHealth);
         app.UseCustomObservability();
 
         return app;

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using BuildingBlocks.Jwt;
-using BuildingBlocks.OpenTelemetryCollector;
 using BuildingBlocks.Web;
 using Gateway.Middleware;
 using Microsoft.AspNetCore.RateLimiting;
@@ -19,8 +18,7 @@ public static class GatewayExtensions
     {
         var gatewayOptions = builder.Configuration.GetOptions<GatewayOptions>(GatewayOptions.SectionName);
 
-        builder.AddCustomObservability();
-        builder.Services.AddHealthChecks();
+        builder.AddServiceDefaults();
 
         builder.Services.AddJwt();
         builder.Services.AddGatewayCors(gatewayOptions.Cors);
@@ -56,7 +54,8 @@ public static class GatewayExtensions
 
     public static WebApplication UseGateway(this WebApplication app)
     {
-        app.UseCustomObservability();
+        var proxyReadiness = app.Configuration.GetValue<bool>("Gateway:ProxyReadiness");
+        app.UseServiceDefaults(mapReadiness: !proxyReadiness);
 
         app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseMiddleware<RequestLoggingMiddleware>();

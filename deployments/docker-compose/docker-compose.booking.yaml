@@ -28,7 +28,9 @@ services:
       ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672
       EventStoreOptions__ConnectionString: esdb://booking-eventstore:2113?tls=false
       Grpc__FlightAddress: ${BOOKING_FLIGHT_GRPC_ADDRESS:-http://flight}
-      Grpc__PassengerAddress: http://passenger
+      Grpc__PassengerAddress: ${BOOKING_PASSENGER_GRPC_ADDRESS:-http://passenger}
+      ObservabilityOptions__UseOTLPExporter: "true"
+      ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint: http://otel-collector:4317
       Services__flight__http__0: http://booking-modular-monolith:3002
       Services__passenger__http__0: http://booking-modular-monolith:3002
       Jwt__Authority: http://localhost:5100
@@ -49,7 +51,7 @@ services:
       rabbitmq:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == \"HTTP/1.1 200 \"* ]]'"]
       interval: 10s
       timeout: 5s
       retries: 5

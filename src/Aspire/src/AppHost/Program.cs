@@ -351,7 +351,7 @@ else
     var issuer = gateway.GetEndpoint("http");
     var identity = AddModule<Identity_Host>("identity", "Identity", identityDb, "identity")
         .WithHttpEndpoint()
-        .WithHttpHealthCheck("/health")
+        .WithHttpHealthCheck("/health/ready")
         .WithEnvironment("PostgresOptions__ConnectionStrings__Identity", identityDb)
         .WithEnvironment("AuthOptions__IssuerUri", issuer);
     var identityHttp = identity.GetEndpoint("http");

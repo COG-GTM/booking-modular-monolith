@@ -10,10 +10,12 @@ COPY nuget-feed ./nuget-feed
 
 COPY src/BuildingBlocks/ src/BuildingBlocks/
 COPY src/Gateway/src/Gateway.csproj src/Gateway/src/
+COPY src/Aspire/src/ServiceDefaults/ServiceDefaults.csproj src/Aspire/src/ServiceDefaults/
 
 RUN dotnet restore src/Gateway/src/Gateway.csproj
 
 COPY src/Gateway/src ./src/Gateway/src
+COPY src/Aspire/src/ServiceDefaults ./src/Aspire/src/ServiceDefaults
 
 RUN dotnet publish src/Gateway/src/Gateway.csproj -c Release --no-restore -o /app/publish
 

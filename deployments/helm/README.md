@@ -70,6 +70,16 @@ Do not run this against a shared or production deployment.
 
 ## Configuration and operations
 
+- The module pods use `/health/ready` for dependency readiness and all application pods use
+  `/health/live` for startup and liveness. The gateway pod checks `/gateway/health` so a Booking
+  outage does not remove access to the other modules; gateway clients can check Booking readiness
+  separately at `/health/ready`.
+- The chart does not install the observability stack. To send traces, metrics and logs to an
+  existing collector, set `ObservabilityOptions__UseOTLPExporter: "true"` and
+  `ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint` to its reachable gRPC URL in
+  each application's `services.<name>.env`. Scrape each application's internal HTTP `/metrics`
+  using the [dashboard job names and source label](../configs/dashboards.md#booking-services);
+  the gateway's in-cluster Service name is `gateway`.
 - The gateway is the only Ingress backend. REST and OIDC use ClusterIP Services;
   `flight-service:5203` and `passenger-service:5201` are internal h2c gRPC. Gateway
   and host JWT validators fetch metadata via `identity-service:8080` but validate the public
@@ -124,8 +134,10 @@ values files. Changes to Secret-backed environment variables require a pod resta
 | `booking-booking-runtime` | `ConnectionStrings__booking-persist-message`, `ConnectionStrings__mongo`, `ConnectionStrings__rabbitmq`, `EventStoreOptions__ConnectionString` |
 | Identity signing-key Secret | `tempkey.jwk` (the existing Duende signing-key file, not the repository sample key) |
 
-For Booking, use a direct-node EventStoreDB URI (`esdb://<node-host>:2113`). The readiness
-check probes `/health/live` on that node and rejects discovery URIs (`esdb+discover://`).
+For Booking, use a direct-node EventStoreDB URI (`esdb://<node-host>:2113`) or a discovery
+URI (`esdb+discover://`) with reachable gossip seeds. Readiness probes `/health/live` on
+the configured node or gossip seeds and passes if the node or at least one seed responds
+successfully.
 
 Provision isolated databases and appropriate permissions for each host. Local insecure backing
 services, developer authentication defaults and unauthenticated inter-service gRPC are not

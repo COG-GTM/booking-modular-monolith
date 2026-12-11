@@ -44,10 +44,10 @@ if (identityEnabled)
 if (passengerEnabled)
     app.UsePassengerModules();
 if (bookingEnabled)
-    app.UseBookingModules();
+    app.UseBookingModules(includeHostReadiness: true);
 app.MapGrpcHealthChecksService();
 
-app.UserSharedInfrastructure();
+app.UserSharedInfrastructure(mapReadiness: !bookingEnabled);
 app.MapMinimalEndpoints();
 
 app.Run();

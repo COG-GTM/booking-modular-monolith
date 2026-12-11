@@ -7,6 +7,7 @@ using BuildingBlocks.Web;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Booking.Extensions.Infrastructure;
@@ -25,6 +26,27 @@ public static class InfrastructureExtensions
         builder
             .Services.AddEventStore(builder.Configuration, typeof(BookingRoot).Assembly)
             .AddEventStoreDBSubscriptionToAll(moduleName: nameof(Booking));
+
+        if (
+            !string.IsNullOrWhiteSpace(
+                builder.Configuration.GetConnectionString("eventstore")
+                    ?? builder.Configuration[
+                        $"{nameof(EventStoreOptions)}:{nameof(EventStoreOptions.ConnectionString)}"
+                    ]
+            )
+        )
+        {
+#pragma warning disable EXTEXP0001
+            builder.Services.AddHttpClient<EventStoreHttpHealthCheck>().RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
+            builder
+                .Services.AddHealthChecks()
+                .AddCheck<EventStoreHttpHealthCheck>(
+                    "booking-eventstore",
+                    tags: ["booking-ready", "ready"],
+                    timeout: TimeSpan.FromSeconds(2)
+                );
+        }
 
         builder.Services.AddGrpcClients();
 

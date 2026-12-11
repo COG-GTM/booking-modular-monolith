@@ -1,9 +1,9 @@
 {{- $hosts := dict
-  "gateway" (dict "http" 80 "ready" "/gateway/health" "live" "/gateway/health")
-  "identity-service" (dict "module" "Identity" "http" 8080 "ready" "/health" "live" "/alive" "dependencies" "postgres:5432 rabbitmq:5672 passenger-service:5200")
+  "gateway" (dict "http" 80 "ready" "/gateway/health" "live" "/health/live")
+  "identity-service" (dict "module" "Identity" "http" 8080 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 rabbitmq:5672 passenger-service:5200")
   "flight-service" (dict "module" "Flight" "http" 5202 "grpc" 5203 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672")
-  "passenger-service" (dict "module" "Passenger" "http" 5200 "grpc" 5201 "ready" "/health/ready" "live" "/alive" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672")
-  "booking-host" (dict "module" "Booking" "http" 8080 "ready" "/health/ready" "live" "/health" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672 eventstore:2113 flight-service:5203 passenger-service:5201")
+  "passenger-service" (dict "module" "Passenger" "http" 5200 "grpc" 5201 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672")
+  "booking-host" (dict "module" "Booking" "http" 8080 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672 eventstore:2113 flight-service:5203 passenger-service:5201")
 -}}
 {{- if and (not .Values.local.enabled) (not .Values.identity.signingKeySecret) -}}
 {{- fail "identity.signingKeySecret is required when local.enabled=false" -}}
@@ -57,6 +57,7 @@
 {{- $_ := set $env "Grpc__PassengerAddress" "http://passenger-service:5201" }}
 {{- end }}
 {{- if eq $name "gateway" }}
+{{- $_ := set $env "Gateway__ProxyReadiness" "true" }}
 {{- range $route, $destination := dict
   "identity-oidc" "identity-service" "identity-discovery" "identity-service"
   "identity-api" "identity-service" "flight-api" "flight-service"

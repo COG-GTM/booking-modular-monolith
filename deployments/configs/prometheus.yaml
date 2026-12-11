@@ -18,6 +18,36 @@ scrape_configs:
     static_configs:
       - targets: ["prometheus:9090"]
 
+  - job_name: booking-gateway
+    static_configs:
+      - targets: ["booking_gateway:80"]
+        labels: { metrics_source: direct }
+
+  - job_name: booking-modular-monolith
+    static_configs:
+      - targets: ["booking-modular-monolith:80"]
+        labels: { metrics_source: direct }
+
+  - job_name: booking-service
+    static_configs:
+      - targets: ["booking-host:8080"]
+        labels: { metrics_source: direct }
+
+  - job_name: flight-service
+    static_configs:
+      - targets: ["flight-service:5202"]
+        labels: { metrics_source: direct }
+
+  - job_name: passenger-service
+    static_configs:
+      - targets: ["passenger-service:5200"]
+        labels: { metrics_source: direct }
+
+  - job_name: booking-identity-service
+    static_configs:
+      - targets: ["identity-service:8080"]
+        labels: { metrics_source: direct }
+
 #  # https://prometheus.io/docs/guides/node-exporter/
 #  # https://grafana.com/docs/grafana-cloud/send-data/metrics/metrics-prometheus/prometheus-config-examples/docker-compose-linux/
 #  - job_name: "node-exporter"

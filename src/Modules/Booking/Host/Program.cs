@@ -5,7 +5,6 @@ using BuildingBlocks.MassTransit;
 using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 namespace Booking.Host;
 
@@ -35,18 +34,13 @@ public class Program
 
         var app = builder.Build();
 
-        app.UseServiceDefaults();
+        app.UseServiceDefaults(mapReadiness: false);
         app.UseCustomProblemDetails();
         app.UseCorrelationId();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseBookingModules(includeHostReadiness: true);
         app.MapMinimalEndpoints();
-
-        if (!app.Environment.IsDevelopment())
-        {
-            app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-        }
 
         app.Run();
     }

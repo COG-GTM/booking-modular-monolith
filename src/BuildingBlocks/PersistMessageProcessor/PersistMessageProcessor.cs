@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
@@ -14,6 +15,10 @@ using Microsoft.EntityFrameworkCore;
 
 public class PersistMessageProcessor : IPersistMessageProcessor
 {
+    private const string TraceParentHeader = "traceparent";
+    private const string TraceStateHeader = "tracestate";
+    private static readonly ActivitySource OutboxActivitySource = new("Booking.Outbox");
+
     private readonly ILogger<PersistMessageProcessor> _logger;
     private readonly IMediator _mediator;
     private readonly IPersistMessageDbContext _persistMessageDbContext;
@@ -186,6 +191,16 @@ public class PersistMessageProcessor : IPersistMessageProcessor
         if (data is not IEvent)
             return false;
 
+        messageEnvelope.Headers.TryGetValue(TraceParentHeader, out var traceParent);
+        messageEnvelope.Headers.TryGetValue(TraceStateHeader, out var traceState);
+        using var activity = ActivityContext.TryParse(
+            ToHeaderValue(traceParent),
+            ToHeaderValue(traceState),
+            out var parent
+        )
+            ? OutboxActivitySource.StartActivity("Outbox dispatch", ActivityKind.Internal, parent)
+            : null;
+
         await _publishEndpoint.Publish(
             data,
             context =>
@@ -195,6 +210,9 @@ public class PersistMessageProcessor : IPersistMessageProcessor
 
                 foreach (var header in messageEnvelope.Headers)
                 {
+                    if (activity is not null && header.Key is TraceParentHeader or TraceStateHeader)
+                        continue;
+
                     var value = ToHeaderValue(header.Value);
 
                     if (value is not null)
@@ -280,6 +298,19 @@ public class PersistMessageProcessor : IPersistMessageProcessor
             id = message.EventId;
         else
             id = NewId.NextGuid();
+
+        if (
+            deliveryType == MessageDeliveryType.Outbox
+            && Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity
+        )
+        {
+            var headers = new Dictionary<string, object?>(messageEnvelope.Headers, StringComparer.OrdinalIgnoreCase)
+            {
+                [TraceParentHeader] = activity.Id,
+                [TraceStateHeader] = activity.TraceStateString,
+            };
+            messageEnvelope = new MessageEnvelope(messageEnvelope.Message, headers);
+        }
 
         await _persistMessageDbContext.PersistMessage.AddAsync(
             new PersistMessage(

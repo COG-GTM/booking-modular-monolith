@@ -80,7 +80,7 @@ services:
     environment:
       <<: [*jwt, *telemetry]
       HEALTH_PORT: "8080"
-      HEALTH_PATH: /health
+      HEALTH_PATH: /health/ready
       PostgresOptions__ConnectionStrings__Identity: "Host=postgres;Database=identity_service;Username=identity_service_user;Password=identity_service_pass"
       AuthOptions__IssuerUri: http://localhost:5100
       AuthOptions__SeedDemoUsers: ${IDENTITY_SERVICE_SEED_DEMO_USERS:-true}
@@ -185,6 +185,7 @@ services:
       <<: [*jwt, *telemetry]
       HEALTH_PORT: "80"
       HEALTH_PATH: /gateway/health
+      Gateway__ProxyReadiness: "true"
       ReverseProxy__Routes__standalone-readiness__Match__Path: /health/ready
       ReverseProxy__Routes__standalone-readiness__ClusterId: booking-host
       ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy: anonymous
