@@ -6,6 +6,11 @@ project_name=${COMPOSE_PROJECT_NAME:-booking-services}
 compose=(docker compose -p "$project_name" -f deployments/docker-compose/docker-compose.infrastructure.yaml
   -f deployments/docker-compose/docker-compose.services.yaml)
 gateway=http://localhost:5100
+eventstore=http://localhost:2113
+if [[ -n ${BOOKING_SMOKE_KUBE_CONTEXT:-} ]]; then
+  kube=(kubectl --context "$BOOKING_SMOKE_KUBE_CONTEXT" -n booking-services)
+  eventstore=http://localhost:12113
+fi
 flight=3c5c0000-97c6-fc34-2eb9-08db322230c9
 run_id="ab503-$(date +%s)-${RANDOM}"
 printf -v passport 'AB%04X%04X' "$RANDOM" "$RANDOM"
@@ -25,7 +30,9 @@ retry() {
   return 1
 }
 
-if ! "${compose[@]}" ps --format json booking_gateway | jq -es '
+if [[ -n ${BOOKING_SMOKE_KUBE_CONTEXT:-} ]]; then
+  "${kube[@]}" rollout status deployment/gateway --timeout=60s
+elif ! "${compose[@]}" ps --format json booking_gateway | jq -es '
   any(.[]; .Service == "booking_gateway" and .State == "running" and .Health == "healthy"
     and any(.Publishers[]?; .URL == "127.0.0.1" and .TargetPort == 80 and .PublishedPort == 5100
       and .Protocol == "tcp"))' >/dev/null; then
@@ -73,12 +80,16 @@ json "${auth[@]}" -d "$booking" "$gateway/api/v1/booking" | jq -e '.id | type ==
 echo 'Booking: created through gateway using the standalone gRPC services'
 
 find_projection() {
-  "${compose[@]}" exec -T mongo mongosh booking_host_read --quiet --eval \
+  local -a exec_mongo=("${compose[@]}" exec -T mongo)
+  if [[ -n ${BOOKING_SMOKE_KUBE_CONTEXT:-} ]]; then
+    exec_mongo=("${kube[@]}" exec statefulset/mongo --)
+  fi
+  "${exec_mongo[@]}" mongosh booking_host_read --quiet --eval \
     "const row = db.booking.findOne({'trip.description': '$run_id'}); if (!row) quit(1); print(row.bookId.toString())"
 }
 book_id=$(retry find_projection)
 echo "Mongo: found Booking projection $book_id"
 
-json http://localhost:2113/streams/Booking-"$book_id"/0 -H 'Accept: application/vnd.eventstore.atom+json' |
+json "$eventstore/streams/Booking-$book_id/0" -H 'Accept: application/vnd.eventstore.atom+json' |
   jq -e '.content.eventType | endswith("_BookingCreatedDomainEvent")' >/dev/null
 echo "EventStoreDB: found BookingCreatedDomainEvent in Booking-$book_id"
