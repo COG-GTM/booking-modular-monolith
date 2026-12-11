@@ -5,6 +5,7 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Booking/**'
+      - 'src/Api/**'
       - 'src/Contracts/Grpc/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-booking.yml'
@@ -28,6 +29,7 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Booking/**'
+      - 'src/Api/**'
       - 'src/Contracts/Grpc/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-booking.yml'

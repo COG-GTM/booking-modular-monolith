@@ -5,6 +5,7 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Identity/**'
+      - 'src/Api/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-identity.yml'
       - '.github/workflows/service-build-publish.yml'
@@ -27,6 +28,7 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Identity/**'
+      - 'src/Api/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-identity.yml'
       - '.github/workflows/service-build-publish.yml'

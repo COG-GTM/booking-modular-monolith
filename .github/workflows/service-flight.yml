@@ -5,6 +5,8 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Flight/**'
+      - 'src/Api/**'
+      - 'src/Aspire/src/AppHost/**'
       - 'src/Contracts/Grpc/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-flight.yml'
@@ -28,6 +30,8 @@ on:
     branches: [main, devin/ab-488-v4]
     paths:
       - 'src/Modules/Flight/**'
+      - 'src/Api/**'
+      - 'src/Aspire/src/AppHost/**'
       - 'src/Contracts/Grpc/**'
       - 'src/Aspire/src/ServiceDefaults/**'
       - '.github/workflows/service-flight.yml'
