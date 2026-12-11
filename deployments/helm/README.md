@@ -124,6 +124,9 @@ values files. Changes to Secret-backed environment variables require a pod resta
 | `booking-booking-runtime` | `ConnectionStrings__booking-persist-message`, `ConnectionStrings__mongo`, `ConnectionStrings__rabbitmq`, `EventStoreOptions__ConnectionString` |
 | Identity signing-key Secret | `tempkey.jwk` (the existing Duende signing-key file, not the repository sample key) |
 
+For Booking, use a direct-node EventStoreDB URI (`esdb://<node-host>:2113`). The readiness
+check probes `/health/live` on that node and rejects discovery URIs (`esdb+discover://`).
+
 Provision isolated databases and appropriate permissions for each host. Local insecure backing
 services, developer authentication defaults and unauthenticated inter-service gRPC are not
 production security controls. Pilot and production requirements are tracked in
