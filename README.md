@@ -138,7 +138,7 @@ See [Shared BuildingBlocks packages](docs/building-blocks.md) to select and pack
 
 #### Service and package pipelines
 
-Booking, Flight, Gateway, Identity, and Passenger have separate GitHub Actions workflows. A change within one service runs only that service's pipeline; shared build inputs trigger the affected service workflows. The existing monolith and cross-service CI still runs independently as an integration gate.
+Booking, Flight, Gateway, Identity, and Passenger have separate GitHub Actions workflows. A change within one service runs only that service's pipeline; shared build inputs trigger the affected service workflows. The monolith and cross-service CI runs separately on pull requests to `main` and pushes to `main`, subject to its path filters.
 
 Pull requests to `main` or `devin/ab-488-v4` build, test, and build a container without publishing. Pushes to those branches publish the affected images to `ghcr.io/cog-gtm/booking-modular-monolith/<service>:sha-<full-commit-sha>` after tests pass. Use the published digest or commit tag to select an image. The workflows do not deploy to an environment.
 
@@ -185,7 +185,7 @@ dotnet tool restore
 
 ### Husky
 Here we use `husky` to handel some pre commit rules and we used `conventional commits` rules and `formatting` as pre commit rules, here in [package.json](./package.json). of course, we can add more rules for pre commit in future. (find more about husky in the [documentation](https://typicode.github.io/husky/get-started.html))
-We need to install `husky` package for `manage` `pre commits hooks` and also I add two packages `@commitlint/cli` and `@commitlint/config-conventional` for handling conventional commits rules in [package.json](.././package.json).
+We need to install `husky` package for `manage` `pre commits hooks` and also I add two packages `@commitlint/cli` and `@commitlint/config-conventional` for handling conventional commits rules in [package.json](package.json).
 Run the command bellow in the root of project to install all npm dependencies related to husky:
 
 ```bash
