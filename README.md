@@ -217,14 +217,16 @@ aspire run
 
 > ### Seed Users
 
-The `Identity` module seeds the `samh` (admin) and `samh2` (user) accounts only when their passwords are configured and the user table is empty. No default password is shipped; a user whose password is not set is not created.
+The `Identity` module creates the `samh` (admin) and `samh2` (user) accounts at startup only when their passwords are configured and the account does not exist yet. No default password is shipped; a user whose password is not set is not created.
 
 ```bash
-export IdentitySeedOptions__AdminPassword="$(openssl rand -hex 16)"
-export IdentitySeedOptions__UserPassword="$(openssl rand -hex 16)"
+export IDENTITY_SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+export IDENTITY_SEED_USER_PASSWORD="$(openssl rand -hex 16)"
+export IdentitySeedOptions__AdminPassword="$IDENTITY_SEED_ADMIN_PASSWORD"
+export IdentitySeedOptions__UserPassword="$IDENTITY_SEED_USER_PASSWORD"
 ```
 
-With Docker Compose, set `IDENTITY_SEED_ADMIN_PASSWORD` and `IDENTITY_SEED_USER_PASSWORD` instead. `booking.rest` reads the admin password from `IDENTITY_SEED_ADMIN_PASSWORD`.
+Docker Compose reads `IDENTITY_SEED_ADMIN_PASSWORD` and `IDENTITY_SEED_USER_PASSWORD`, and `booking.rest` reads the admin password from `IDENTITY_SEED_ADMIN_PASSWORD`.
 
 > ### Docker Compose
 
