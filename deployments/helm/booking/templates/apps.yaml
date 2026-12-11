@@ -11,9 +11,20 @@
 {{- range $name, $host := $hosts }}
 {{- $app := index $.Values.services $name }}
 {{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) (default dict $app.resources) }}
+{{- $overrides := default dict $app.env }}
 {{- $identity := eq $name "identity-service" }}
 {{- $workerKey := printf "Modules__%s__BackgroundProcessingEnabled" (default "" $host.module) }}
 {{- $backgroundEnabled := $app.backgroundProcessingEnabled }}
+{{- if and $host.module (hasKey $overrides $workerKey) }}
+{{- fail (printf "set services.%s.backgroundProcessingEnabled instead of overriding %s in env" $name $workerKey) }}
+{{- end }}
+{{- if $identity }}
+{{- range $key := list "AuthOptions__SeedDemoUsers" "AuthOptions__SigningKeyPath" "AuthOptions__DataProtectionKeysPath" }}
+{{- if hasKey $overrides $key }}
+{{- fail (printf "%s is managed by the chart; use the identity values instead of overriding it in env" $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- $sharedIdentityKeys := and $.Values.identity.existingKeysClaim $.Values.identity.signingKeySecret (not $.Values.identity.seedDemoUsers) }}
 {{- $single := or $backgroundEnabled (and $identity (not $sharedIdentityKeys)) }}
 {{- if and $single (or (ne (int $app.replicas) 1) $app.autoscaling.enabled) }}
@@ -61,7 +72,7 @@
 {{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy" "anonymous" }}
 {{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__CorsPolicy" "gateway-cors" }}
 {{- end }}
-{{- $configMap := include "booking.appConfig" (dict "name" $name "namespace" $.Release.Namespace "env" (merge $env (default dict $app.env))) }}
+{{- $configMap := include "booking.appConfig" (dict "name" $name "namespace" $.Release.Namespace "env" (mergeOverwrite $env $overrides)) }}
 ---
 {{ $configMap }}
 ---

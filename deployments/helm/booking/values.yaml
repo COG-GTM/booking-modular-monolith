@@ -45,8 +45,9 @@ resourceDefaults:
     cpu: "1"
     memory: 768Mi
 
-# Optional env maps contain non-sensitive overrides only. The referenced Secrets
-# supply connection strings and other credentials through envFrom.
+# Optional env maps override non-sensitive defaults. Use backgroundProcessingEnabled
+# and the identity values for worker, key mount, and demo seeding settings.
+# The referenced Secrets supply connection strings and other credentials through envFrom.
 services:
   gateway:
     image: booking-gateway:local
