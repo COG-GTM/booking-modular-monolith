@@ -1,0 +1,64 @@
+name: Passenger service
+
+on:
+  push:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/Modules/Passenger/**'
+      - 'src/Api/**'
+      - 'src/Contracts/Grpc/**'
+      - 'src/Aspire/src/ServiceDefaults/**'
+      - '.github/workflows/service-passenger.yml'
+      - '.github/workflows/service-build-publish.yml'
+      - '.github/actions/build/**'
+      - '.github/actions/build-test/**'
+      - '.github/actions/test/**'
+      - '.github/actions/docker-build-publish/**'
+      - 'src/BuildingBlocks/**'
+      - 'nuget-feed/**'
+      - '.config/dotnet-tools.json'
+      - '.dockerignore'
+      - '.editorconfig'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+      - 'booking-modular-monolith.sln'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/Modules/Passenger/**'
+      - 'src/Api/**'
+      - 'src/Contracts/Grpc/**'
+      - 'src/Aspire/src/ServiceDefaults/**'
+      - '.github/workflows/service-passenger.yml'
+      - '.github/workflows/service-build-publish.yml'
+      - '.github/actions/build/**'
+      - '.github/actions/build-test/**'
+      - '.github/actions/test/**'
+      - '.github/actions/docker-build-publish/**'
+      - 'src/BuildingBlocks/**'
+      - 'nuget-feed/**'
+      - '.config/dotnet-tools.json'
+      - '.dockerignore'
+      - '.editorconfig'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+      - 'booking-modular-monolith.sln'
+      - 'package.json'
+      - 'package-lock.json'
+
+jobs:
+  service:
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/service-build-publish.yml
+    with:
+      service: passenger
+      project-path: src/Modules/Passenger/Host
+      tests-path: src/Modules/Passenger/tests
+      dockerfile-path: src/Modules/Passenger/Host/Dockerfile

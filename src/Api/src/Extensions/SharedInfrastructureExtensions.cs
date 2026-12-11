@@ -20,6 +20,9 @@ namespace Api.Extensions;
 
 public static class SharedInfrastructureExtensions
 {
+    public static bool IsModuleEnabled(this IConfiguration configuration, string moduleName) =>
+        configuration.GetValue($"Modules:{moduleName}:Enabled", true);
+
     public static WebApplicationBuilder AddSharedInfrastructure(this WebApplicationBuilder builder)
     {
         var appOptions = builder.Services.GetOptions<AppOptions>(nameof(AppOptions));
@@ -27,7 +30,10 @@ public static class SharedInfrastructureExtensions
 
         builder.AddServiceDefaults();
         AddMonolithPostgresReadiness(builder);
-        builder.Services.AddHealthChecks().AddModuleMongoReadiness(nameof(Booking), "booking-mongo", "booking-ready");
+        if (builder.Configuration.IsModuleEnabled(nameof(Booking)))
+            builder
+                .Services.AddHealthChecks()
+                .AddModuleMongoReadiness(nameof(Booking), "booking-mongo", "booking-ready");
 
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
@@ -39,14 +45,21 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddCustomVersioning();
         builder.Services.AddHttpContextAccessor();
 
+        var messagingModules = new List<MessagingModule>();
+        if (builder.Configuration.IsModuleEnabled("Identity"))
+            messagingModules.Add(MessagingModule.For<IdentityRoot>("Identity"));
+        if (builder.Configuration.IsModuleEnabled("Flight"))
+            messagingModules.Add(MessagingModule.For<FlightRoot>("Flight"));
+        if (builder.Configuration.IsModuleEnabled("Passenger"))
+            messagingModules.Add(MessagingModule.For<PassengerRoot>("Passenger"));
+        if (builder.Configuration.IsModuleEnabled("Booking"))
+            messagingModules.Add(MessagingModule.For<BookingRoot>("Booking"));
+
         builder.Services.AddCustomMassTransit(
             builder.Environment,
             builder.Configuration,
             typeof(ConsumeFilter<>),
-            MessagingModule.For<IdentityRoot>("Identity"),
-            MessagingModule.For<FlightRoot>("Flight"),
-            MessagingModule.For<PassengerRoot>("Passenger"),
-            MessagingModule.For<BookingRoot>("Booking")
+            [.. messagingModules]
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);
@@ -73,24 +86,30 @@ public static class SharedInfrastructureExtensions
     {
         var checks = builder.Services.AddHealthChecks();
         AddPostgresCheck(
+            nameof(Identity),
             "identity-postgres",
             config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Identity)),
             ["ready"]
         );
         AddPostgresCheck(
+            nameof(Passenger),
             "passenger-postgres",
             config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Passenger)),
             ["ready"]
         );
         AddPostgresCheck(
+            nameof(Booking),
             "booking-outbox",
             config => PersistMessageExtensions.ResolvePersistMessageConnectionString(config, nameof(Booking)),
             ["booking-ready", "ready"]
         );
 
-        void AddPostgresCheck(string name, Func<IConfiguration, string?> resolve, string[] tags)
+        void AddPostgresCheck(string moduleName, string name, Func<IConfiguration, string?> resolve, string[] tags)
         {
-            if (!string.IsNullOrWhiteSpace(resolve(builder.Configuration)))
+            if (
+                builder.Configuration.IsModuleEnabled(moduleName)
+                && !string.IsNullOrWhiteSpace(resolve(builder.Configuration))
+            )
                 checks.AddNpgSql(
                     provider =>
                         resolve(provider.GetRequiredService<IConfiguration>())
@@ -102,11 +121,11 @@ public static class SharedInfrastructureExtensions
         }
     }
 
-    public static WebApplication UserSharedInfrastructure(this WebApplication app)
+    public static WebApplication UserSharedInfrastructure(this WebApplication app, bool mapReadiness = false)
     {
         var appOptions = app.Configuration.GetOptions<AppOptions>(nameof(AppOptions));
 
-        app.UseServiceDefaults(mapReadiness: false);
+        app.UseServiceDefaults(mapReadiness: mapReadiness);
 
         app.UseCustomProblemDetails(error =>
             error is DbUpdateConcurrencyException ? StatusCodes.Status409Conflict : null
