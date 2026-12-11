@@ -15,12 +15,14 @@ namespace Integration.Test.Booking.Features;
 public class BookingReadinessTests
 {
     [Theory]
-    [InlineData("ConnectionStrings:identity", "identity-postgres")]
-    [InlineData("PostgresOptions:ConnectionStrings:Passenger", "passenger-postgres")]
-    [InlineData("ConnectionStrings:booking-persist-message", "booking-outbox")]
-    public async Task Monolith_postgres_checks_are_used_by_readiness_but_not_liveness(
+    [InlineData("ConnectionStrings:identity", "identity-postgres", false)]
+    [InlineData("PostgresOptions:ConnectionStrings:Passenger", "passenger-postgres", false)]
+    [InlineData("ConnectionStrings:booking-persist-message", "booking-outbox", true)]
+    [InlineData("ConnectionStrings:booking-mongo", "booking-mongo", true)]
+    public async Task Monolith_database_checks_are_used_by_readiness_but_not_liveness(
         string configKey,
-        string checkName
+        string checkName,
+        bool bookingReadinessOnly
     )
     {
         var builder = WebApplication.CreateBuilder();
@@ -28,8 +30,20 @@ public class BookingReadinessTests
         builder.Configuration["AppOptions:Name"] = "Booking";
         builder.Configuration["HealthOptions:Enabled"] = "false";
         builder.Configuration["MassTransitOptions:Transport"] = "InMemory";
-        builder.Configuration[configKey] = "Host=127.0.0.1;Port=1;Database=booking;Username=booking";
+        builder.Configuration[configKey] =
+            checkName == "booking-mongo"
+                ? "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100"
+                : "Host=127.0.0.1;Port=1;Database=booking;Username=booking";
         builder.AddSharedInfrastructure();
+        builder.Services.PostConfigure<HealthCheckServiceOptions>(options =>
+        {
+            foreach (
+                var check in options
+                    .Registrations.Where(check => check.Name != checkName && check.Name != "self")
+                    .ToArray()
+            )
+                options.Registrations.Remove(check);
+        });
 
         await using var app = builder.Build();
         app.UserSharedInfrastructure();
@@ -50,7 +64,7 @@ public class BookingReadinessTests
         var health = new Health.HealthClient(channel);
         var response = await health.CheckAsync(new HealthCheckRequest());
         Assert.Equal(
-            checkName == "booking-outbox"
+            bookingReadinessOnly
                 ? HealthCheckResponse.Types.ServingStatus.Serving
                 : HealthCheckResponse.Types.ServingStatus.NotServing,
             response.Status

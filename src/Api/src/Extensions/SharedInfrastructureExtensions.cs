@@ -2,6 +2,7 @@ using Booking;
 using BuildingBlocks.Exception;
 using BuildingBlocks.Jwt;
 using BuildingBlocks.MassTransit;
+using BuildingBlocks.Mongo;
 using BuildingBlocks.OpenApi;
 using BuildingBlocks.ProblemDetails;
 using BuildingBlocks.Web;
@@ -26,6 +27,7 @@ public static class SharedInfrastructureExtensions
 
         builder.AddServiceDefaults();
         AddMonolithPostgresReadiness(builder);
+        builder.Services.AddHealthChecks().AddModuleMongoReadiness(nameof(Booking), "booking-mongo", "booking-ready");
 
         builder.Services.AddJwt();
         builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
