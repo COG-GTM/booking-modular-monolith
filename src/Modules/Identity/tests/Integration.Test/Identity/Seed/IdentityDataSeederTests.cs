@@ -32,7 +32,7 @@ public class IdentityDataSeederTests : IdentityIntegrationTestBase
         await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
 
         // Act
-        await RunSeederAsync();
+        await RunSeederAsync(Options.Create(new IdentitySeedOptions()));
 
         // Assert
         var userCount = await Fixture.ExecuteDbContextAsync(db => db.Users.CountAsync());
@@ -69,11 +69,35 @@ public class IdentityDataSeederTests : IdentityIntegrationTestBase
     }
 
     [Fact]
+    public async Task should_create_admin_on_restart_after_its_password_was_rejected()
+    {
+        // Arrange
+        await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
+        var userPassword = Guid.NewGuid().ToString("N");
+        await RunSeederAsync(
+            Options.Create(new IdentitySeedOptions { AdminPassword = "a", UserPassword = userPassword }));
+
+        var adminPassword = Guid.NewGuid().ToString("N");
+
+        // Act
+        await RunSeederAsync(
+            Options.Create(new IdentitySeedOptions { AdminPassword = adminPassword, UserPassword = userPassword }));
+
+        // Assert
+        using var scope = Fixture.ServiceProvider.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var admin = await userManager.FindByNameAsync(InitialData.Users.First().UserName!);
+        admin.Should().NotBeNull();
+        (await userManager.CheckPasswordAsync(admin!, adminPassword)).Should().BeTrue();
+        (await userManager.IsInRoleAsync(admin!, IdentityConstant.Role.Admin)).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task should_reject_password_grant_for_unseeded_admin()
     {
         // Arrange
         await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
-        await RunSeederAsync();
+        await RunSeederAsync(Options.Create(new IdentitySeedOptions()));
 
         using var scope = Fixture.ServiceProvider.CreateScope();
         var validator = ActivatorUtilities.CreateInstance<UserValidator>(scope.ServiceProvider);

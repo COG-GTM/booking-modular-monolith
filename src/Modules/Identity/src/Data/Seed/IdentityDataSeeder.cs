@@ -70,11 +70,8 @@ public class IdentityDataSeeder : IDataSeeder
 
     private async Task SeedUsers()
     {
-        if (!await _identityContext.Users.AnyAsync())
-        {
-            await SeedUser(InitialData.Users.First(), _seedOptions.AdminPassword, IdentityConstant.Role.Admin);
-            await SeedUser(InitialData.Users.Last(), _seedOptions.UserPassword, IdentityConstant.Role.User);
-        }
+        await SeedUser(InitialData.Users.First(), _seedOptions.AdminPassword, IdentityConstant.Role.Admin);
+        await SeedUser(InitialData.Users.Last(), _seedOptions.UserPassword, IdentityConstant.Role.User);
     }
 
     private async Task SeedUser(User user, string password, string role)
@@ -96,12 +93,19 @@ public class IdentityDataSeeder : IDataSeeder
 
         var result = await _userManager.CreateAsync(user, password);
 
-        if (result.Succeeded)
+        if (!result.Succeeded)
         {
-            await _userManager.AddToRoleAsync(user, role);
+            _logger.LogError(
+                "Seed user {UserName} is not created: {Errors}",
+                user.UserName,
+                string.Join(", ", result.Errors.Select(e => e.Description)));
 
-            await _eventDispatcher.SendAsync(
-                new UserCreated(user.Id, user.FirstName + " " + user.LastName, user.PassPortNumber));
+            return;
         }
+
+        await _userManager.AddToRoleAsync(user, role);
+
+        await _eventDispatcher.SendAsync(
+            new UserCreated(user.Id, user.FirstName + " " + user.LastName, user.PassPortNumber));
     }
 }
