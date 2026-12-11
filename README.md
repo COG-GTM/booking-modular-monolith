@@ -136,6 +136,14 @@ The monolith remains the current deployment. See the [proposed target architectu
 
 See [Shared BuildingBlocks packages](docs/building-blocks.md) to select and pack the shared libraries for a service.
 
+#### Service and package pipelines
+
+Booking, Flight, Gateway, Identity, and Passenger have separate GitHub Actions workflows. A change within one service runs only that service's pipeline; shared build inputs trigger the affected service workflows. The existing monolith and cross-service CI still runs independently as an integration gate.
+
+Pull requests to `main` or `devin/ab-488-v4` build, test, and build a container without publishing. Pushes to those branches publish the affected images to `ghcr.io/cog-gtm/booking-modular-monolith/<service>:sha-<full-commit-sha>` after tests pass. Use the published digest or commit tag to select an image. The workflows do not deploy to an environment.
+
+The [shared package workflow](.github/workflows/shared-packages.yml) verifies the checked-in `Booking.Contracts.Messages` artifact and packs the gRPC contracts (including the proto sources) and focused BuildingBlocks packages. To publish a new version, update the message or gRPC project's `Version`, or the shared BuildingBlocks `VersionPrefix` / `VersionSuffix`. For messages, also repack into `nuget-feed/` and update the exact consumer pins. Pull requests and pushes to `devin/ab-488-v4` verify and pack without publishing. Only pushes to `main` publish groups whose versions changed. A BuildingBlocks release also ensures its pinned messages version is present. The feed is `https://nuget.pkg.github.com/cog-gtm/index.json`; published versions are left unchanged with a warning, so use a new version for changed contents. Existing monolith restores still use the repository-local feed.
+
 
 ## Structure of Project
 

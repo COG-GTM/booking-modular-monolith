@@ -1,0 +1,126 @@
+name: Shared NuGet packages
+
+on:
+  push:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/BuildingBlocks/**'
+      - 'src/Contracts/**'
+      - 'nuget-feed/**'
+      - 'scripts/verify-contracts-package.sh'
+      - 'scripts/pack-shared-packages.sh'
+      - 'scripts/pack-building-blocks.sh'
+      - 'scripts/*shared-package-groups.py'
+      - '.github/workflows/shared-packages.yml'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+  pull_request:
+    branches: [main, devin/ab-488-v4]
+    paths:
+      - 'src/BuildingBlocks/**'
+      - 'src/Contracts/**'
+      - 'nuget-feed/**'
+      - 'scripts/verify-contracts-package.sh'
+      - 'scripts/pack-shared-packages.sh'
+      - 'scripts/pack-building-blocks.sh'
+      - 'scripts/*shared-package-groups.py'
+      - '.github/workflows/shared-packages.yml'
+      - 'Directory.Build.props'
+      - 'NuGet.Config'
+      - 'global.json'
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.stage.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
+      - name: Test version selection
+        run: python3 scripts/test-select-shared-package-groups.py
+      - name: Check wire contract compatibility
+        run: dotnet test src/Contracts/Contract.Test/Contract.Test.csproj -c Release
+      - name: Verify and pack shared packages
+        id: pack
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          OUTPUT: ${{ runner.temp }}/shared-packages
+        run: |
+          bash scripts/pack-shared-packages.sh "$BASE_SHA" "$OUTPUT"
+          shopt -s nullglob
+          packages=("$OUTPUT"/publish/*.nupkg)
+          if ((${#packages[@]})); then
+            echo 'version-changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Stage bumped packages
+        id: stage
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.pack.outputs.version-changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-nuget-release
+          path: ${{ runner.temp }}/shared-packages/publish/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.pack.outputs.artifact-id != ''
+    needs: pack
+    concurrency:
+      group: shared-packages-publish
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-nuget-release
+          path: ${{ runner.temp }}/shared-nuget-release
+      - name: Push to GitHub Packages
+        working-directory: ${{ runner.temp }}/shared-nuget-release
+        env:
+          NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ github.token }};ValidAuthenticationTypes=Basic
+          NUGET_API_KEY: ${{ github.token }}
+        run: |
+          source="https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER,,}/index.json"
+          dotnet nuget add source "$source" --name github
+          shopt -s nullglob
+          for package in dependencies/*.nupkg ./*.nupkg; do
+            metadata="$(python3 - "$package" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as package:
+              spec, = (name for name in package.namelist() if name.endswith(".nuspec") and "/" not in name)
+              metadata = ElementTree.fromstring(package.read(spec)).find("{*}metadata")
+              package_id = metadata.findtext("{*}id")
+              version = metadata.findtext("{*}version")
+              if not package_id or not version:
+                  sys.exit(f"Missing NuGet identity in {sys.argv[1]}")
+              print(package_id, version, sep="\t")
+          PY
+            )"
+            IFS=$'\t' read -r package_id version <<< "$metadata"
+            if output="$(dotnet package download "$package_id@$version" \
+              --prerelease --source "$source" --output "$RUNNER_TEMP/registry-check" 2>&1)"; then
+              echo "::warning::$package_id $version is already published; leaving the existing version unchanged."
+            elif grep -Fxq 'error: Unable to find a valid package version' <<< "$output"; then
+              dotnet nuget push "$package" --source github --api-key "$NUGET_API_KEY"
+            else
+              printf '%s\n' "$output" >&2
+              exit 1
+            fi
+          done
