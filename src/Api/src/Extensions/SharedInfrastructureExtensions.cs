@@ -17,6 +17,9 @@ namespace Api.Extensions;
 
 public static class SharedInfrastructureExtensions
 {
+    public static bool IsModuleEnabled(this IConfiguration configuration, string moduleName) =>
+        configuration.GetValue($"Modules:{moduleName}:Enabled", true);
+
     public static WebApplicationBuilder AddSharedInfrastructure(this WebApplicationBuilder builder)
     {
         var appOptions = builder.Services.GetOptions<AppOptions>(nameof(AppOptions));
@@ -34,14 +37,21 @@ public static class SharedInfrastructureExtensions
         builder.Services.AddCustomVersioning();
         builder.Services.AddHttpContextAccessor();
 
+        var messagingModules = new List<MessagingModule>();
+        if (builder.Configuration.IsModuleEnabled("Identity"))
+            messagingModules.Add(MessagingModule.For<IdentityRoot>("Identity"));
+        if (builder.Configuration.IsModuleEnabled("Flight"))
+            messagingModules.Add(MessagingModule.For<FlightRoot>("Flight"));
+        if (builder.Configuration.IsModuleEnabled("Passenger"))
+            messagingModules.Add(MessagingModule.For<PassengerRoot>("Passenger"));
+        if (builder.Configuration.IsModuleEnabled("Booking"))
+            messagingModules.Add(MessagingModule.For<BookingRoot>("Booking"));
+
         builder.Services.AddCustomMassTransit(
             builder.Environment,
             builder.Configuration,
             typeof(ConsumeFilter<>),
-            MessagingModule.For<IdentityRoot>("Identity"),
-            MessagingModule.For<FlightRoot>("Flight"),
-            MessagingModule.For<PassengerRoot>("Passenger"),
-            MessagingModule.For<BookingRoot>("Booking")
+            [.. messagingModules]
         );
 
         builder.Services.Configure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true);

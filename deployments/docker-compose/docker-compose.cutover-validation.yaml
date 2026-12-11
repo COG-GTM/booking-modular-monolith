@@ -1,0 +1,137 @@
+# Coexistence Compose file used by scripts/validate-cutover-rollback.sh to validate
+# a live Gateway route flip from monolith -> flight-service and rollback to monolith.
+x-http-health: &http-health
+  interval: 3s
+  timeout: 3s
+  retries: 60
+
+services:
+  postgres:
+    image: ${E2E_POSTGRES_IMAGE:-postgres:16}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+
+  mongo:
+    image: ${E2E_MONGO_IMAGE:-mongo:7}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+
+  rabbitmq:
+    image: ${E2E_RABBITMQ_IMAGE:-rabbitmq:3.13-management}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+
+  eventstore:
+    image: ${E2E_EVENTSTORE_IMAGE:-eventstore/eventstore:latest}
+    environment:
+      EVENTSTORE_CLUSTER_SIZE: 1
+      EVENTSTORE_INSECURE: "true"
+    volumes:
+      - eventstore-data:/var/lib/eventstore
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/2113 && printf \"GET /health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 2* ]]'"]
+
+  monolith:
+    build:
+      context: ../..
+      dockerfile: src/Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:80
+      PostgresOptions__ConnectionStrings__Flight: Server=postgres;Port=5432;Database=flight_modular_monolith;User Id=flight_user;Password=flight_pass;Include Error Detail=true
+      PostgresOptions__ConnectionStrings__Identity: Server=postgres;Port=5432;Database=identity_modular_monolith;User Id=identity_user;Password=identity_pass;Include Error Detail=true
+      PostgresOptions__ConnectionStrings__Passenger: Server=postgres;Port=5432;Database=passenger_modular_monolith;User Id=passenger_user;Password=passenger_pass;Include Error Detail=true
+      PersistMessageOptions__ConnectionStrings__Booking: Server=postgres;Port=5432;Database=booking_persist_message;User Id=booking_user;Password=booking_pass;Include Error Detail=true
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      EventStoreOptions__ConnectionString: esdb://eventstore:2113?tls=false
+      MassTransitOptions__Transport: RabbitMq
+      RabbitMqOptions__HostName: rabbitmq
+      RabbitMqOptions__Port: 5672
+      RabbitMqOptions__UserName: guest
+      RabbitMqOptions__Password: guest
+      AuthOptions__IssuerUri: http://localhost:${CUTOVER_GATEWAY_PORT:-5520}
+      Jwt__Authority: http://localhost:${CUTOVER_GATEWAY_PORT:-5520}
+      Jwt__MetadataAddress: http://localhost/.well-known/openid-configuration
+      ObservabilityOptions__UseOTLPExporter: "false"
+      ObservabilityOptions__UseAspireOTLPExporter: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eventstore:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf \"GET /.well-known/openid-configuration HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  flight:
+    build:
+      context: ../..
+      dockerfile: src/Modules/Flight/Dockerfile
+    environment:
+      PostgresOptions__ConnectionStrings__Flight: Host=postgres;Port=5432;Database=flight_service;Username=flight_service_user;Password=flight_service_pass
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+      MassTransitOptions__Transport: RabbitMq
+      Jwt__Authority: http://localhost:${CUTOVER_GATEWAY_PORT:-5520}
+      Jwt__MetadataAddress: http://monolith/.well-known/openid-configuration
+      Modules__Flight__BackgroundProcessingEnabled: "false"
+      ObservabilityOptions__UseOTLPExporter: "false"
+      ObservabilityOptions__UseAspireOTLPExporter: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      monolith:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5202 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: src/Gateway/Dockerfile
+    environment:
+      Jwt__Authority: http://localhost:${CUTOVER_GATEWAY_PORT:-5520}
+      Jwt__MetadataAddress: http://monolith/.well-known/openid-configuration
+      ObservabilityOptions__UseOTLPExporter: "false"
+      ObservabilityOptions__UseAspireOTLPExporter: "false"
+      ReverseProxy__Routes__flight-api__ClusterId: ${FLIGHT_ROUTE_CLUSTER:-monolith}
+      ReverseProxy__Clusters__monolith__Destinations__primary__Address: http://monolith
+      ReverseProxy__Clusters__flight__Destinations__primary__Address: http://flight:5202
+    ports:
+      - "127.0.0.1:${CUTOVER_GATEWAY_PORT:-5520}:80"
+    depends_on:
+      monolith:
+        condition: service_healthy
+      flight:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf \"GET /gateway/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+
+volumes:
+  postgres-data:
+  mongo-data:
+  rabbitmq-data:
+  eventstore-data:
