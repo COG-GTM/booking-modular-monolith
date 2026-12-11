@@ -2,8 +2,10 @@
 
 ## Booking services
 
-Compose provisions six **Booking Platform** dashboards in Grafana at
-`http://localhost:3003` (override `GRAFANA_PORT` if needed). Each dashboard
+Compose provisions six **Booking Platform** dashboards in Grafana. Open
+`http://localhost:3000` with standalone infrastructure Compose or
+`http://localhost:3003` with the full Compose stack (override `GRAFANA_PORT`
+for the full stack if needed). Each dashboard
 shows the service's direct Prometheus scrape, request rates, 5xx rate, p95
 latency and Loki logs. Prometheus jobs are keyed by the Compose service
 deployment; optional hosts show as down until their profile or overlay runs.
