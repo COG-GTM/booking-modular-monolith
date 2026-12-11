@@ -76,6 +76,11 @@ retry passenger_projected >/dev/null
 echo "Passenger: registered through Identity, delivered via RabbitMQ and completed through gateway ($passenger)"
 
 json "${auth[@]}" "$gateway/api/v1/flight/$flight" >/dev/null
+available_seats_projected() {
+  json "${auth[@]}" "$gateway/api/v1/flight/get-available-seats/$flight" |
+    jq -e '(.seatDtos // []) | length > 0'
+}
+retry available_seats_projected >/dev/null
 booking=$(jq -n --arg flight "$flight" --arg passenger "$passenger" --arg run "$run_id" \
   '{flightId:$flight,passengerId:$passenger,description:$run}')
 json "${auth[@]}" -d "$booking" "$gateway/api/v1/booking" | jq -e '.id | type == "number"'
