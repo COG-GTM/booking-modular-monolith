@@ -13,6 +13,7 @@ These records define the target architecture and implementation decisions for th
 | [0014](0014-standalone-identity-host.md) | Standalone Identity service host (AB-493) | Proposed |
 | [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
 | [0017](0017-standalone-booking-host.md) | Standalone Booking host and isolated stores | Proposed |
+| [0018](0018-aspire-local-service-topology.md) | Aspire local service topology (AB-497) | Proposed |
 | [0020](0020-focused-building-blocks-packages.md) | Focused BuildingBlocks packages | Proposed |
 | [0021](0021-rabbitmq-transport-for-integration-events.md) | RabbitMQ transport, per-module endpoints and inbox (AB-501) | Proposed |
 | [0022](0022-standalone-flight-host.md) | Standalone Flight host | Proposed |

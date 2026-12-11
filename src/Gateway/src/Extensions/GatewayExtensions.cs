@@ -47,6 +47,9 @@ public static class GatewayExtensions
         app.MapHealthChecks(HealthPath);
         app.MapReverseProxy();
 
+        if (!app.Configuration.GetValue("Gateway:EnableMonolithFallback", true))
+            app.Map("/{**path}", () => Results.NotFound()).WithOrder(50);
+
         return app;
     }
 
