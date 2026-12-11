@@ -25,6 +25,13 @@ def evaluate_version(project, property_name, sdk_directory):
 
 
 def changed_groups(base, root):
+    if base == "0" * 40:
+        _, *parents = subprocess.check_output(
+            ["git", "rev-list", "--parents", "-n", "1", "HEAD"], cwd=root, text=True,
+        ).split()
+        base = parents[0] if parents else subprocess.check_output(
+            ["git", "mktree"], cwd=root, input="", text=True,
+        ).strip()
     selected = {}
     current_versions = {}
     with tempfile.TemporaryDirectory() as archived, tempfile.TemporaryFile() as archive:

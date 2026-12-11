@@ -124,6 +124,21 @@ class PackagePipelineTests(unittest.TestCase):
             ["messages 1.1.0"],
         )
 
+    def test_zero_before_sha_uses_first_parent_or_empty_tree(self):
+        self.install_scripts()
+        self.write_version("messages", "<Version>1.0.0</Version>")
+        self.write_version("grpc", "<Version>1.0.0</Version>")
+        self.write_version("building-blocks", "<VersionPrefix>1.0.0</VersionPrefix>")
+        self.commit_versions()
+        command = ("python3", "scripts/select-shared-package-groups.py", "0" * 40)
+        self.assertEqual(
+            self.run_command(*command).splitlines(),
+            ["messages 1.0.0", "grpc 1.0.0", "building-blocks 1.0.0"],
+        )
+        self.write_version("grpc", "<Version>1.1.0</Version>")
+        self.commit_versions()
+        self.assertEqual(self.run_command(*command).splitlines(), ["grpc 1.1.0"])
+
     def test_pack_stages_changed_packages_and_message_dependency(self):
         scripts = self.install_scripts("pack-shared-packages.sh", "pack-building-blocks.sh")
         (scripts / "verify-contracts-package.sh").write_text("exit 0\n", encoding="utf-8")
