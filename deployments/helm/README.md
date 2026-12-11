@@ -134,8 +134,10 @@ values files. Changes to Secret-backed environment variables require a pod resta
 | `booking-booking-runtime` | `ConnectionStrings__booking-persist-message`, `ConnectionStrings__mongo`, `ConnectionStrings__rabbitmq`, `EventStoreOptions__ConnectionString` |
 | Identity signing-key Secret | `tempkey.jwk` (the existing Duende signing-key file, not the repository sample key) |
 
-For Booking, use a direct-node EventStoreDB URI (`esdb://<node-host>:2113`). The readiness
-check probes `/health/live` on that node and rejects discovery URIs (`esdb+discover://`).
+For Booking, use a direct-node EventStoreDB URI (`esdb://<node-host>:2113`) or a discovery
+URI (`esdb+discover://`) with reachable gossip seeds. Readiness probes `/health/live` on
+the configured node or gossip seeds and passes if the node or at least one seed responds
+successfully.
 
 Provision isolated databases and appropriate permissions for each host. Local insecure backing
 services, developer authentication defaults and unauthenticated inter-service gRPC are not
