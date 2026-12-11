@@ -39,12 +39,13 @@ check for Gateway and Booking HTTP spans and Flight/Passenger gRPC server spans.
 For asynchronous events, the dispatcher restores the stored W3C trace parent;
 older outbox rows still publish without a stored parent.
 
-Orchestrators should use `GET /health/live` for process liveness and
-`GET /health/ready` for dependencies on each host's HTTP port. Compose uses
-readiness for its container health state. For Kubernetes, configure
-`httpGet.path` to those respective paths for the liveness/readiness probes and
-set `httpGet.port` to the host's HTTP port shown above (not the gRPC port).
-Keep telemetry and probes on the internal network in production.
+Use `GET /health/live` for process liveness and `GET /health/ready` for module
+and monolith readiness. Helm probes the hosts' HTTP ports, not their gRPC ports.
+The gateway is an exception: Helm and `docker-compose.services.yaml` check
+`/gateway/health` for gateway readiness. In those deployments, the gateway forwards
+`/health/ready` to Booking, so using it as a gateway probe would remove otherwise
+healthy gateways from service during a Booking outage. Helm uses `/health/live`
+for gateway liveness. Keep telemetry and probes on the internal network in production.
 
 ## Reference dashboards
 
