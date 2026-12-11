@@ -291,6 +291,13 @@ processor per module. Keep one replica per host while processing is enabled. Its
 persists the development signing key and Data Protection keys across restarts; this is not a live
 monolith key or data migration. This topology is for local development only.
 
+#### Kubernetes (kind or minikube)
+
+The [Booking Helm chart](deployments/helm/README.md) deploys the gateway, standalone Identity,
+Flight, Passenger, and Booking into one namespace. Follow the local guide to build the images,
+provision Secrets, install an Ingress controller, and smoke-test a booking through the gateway.
+It does not deploy or replace the monolith.
+
 > ### Build
 To `build` all modules, run this command in the `root` of the project:
 ```bash

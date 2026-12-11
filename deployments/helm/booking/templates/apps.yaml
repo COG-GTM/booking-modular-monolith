@@ -1,0 +1,241 @@
+{{- $hosts := dict
+  "gateway" (dict "http" 80 "ready" "/gateway/health" "live" "/health/live")
+  "identity-service" (dict "module" "Identity" "http" 8080 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 rabbitmq:5672 passenger-service:5200")
+  "flight-service" (dict "module" "Flight" "http" 5202 "grpc" 5203 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672")
+  "passenger-service" (dict "module" "Passenger" "http" 5200 "grpc" 5201 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672")
+  "booking-host" (dict "module" "Booking" "http" 8080 "ready" "/health/ready" "live" "/health/live" "dependencies" "postgres:5432 mongo:27017 rabbitmq:5672 eventstore:2113 flight-service:5203 passenger-service:5201")
+-}}
+{{- if and (not .Values.local.enabled) (not .Values.identity.signingKeySecret) -}}
+{{- fail "identity.signingKeySecret is required when local.enabled=false" -}}
+{{- end -}}
+{{- range $name, $host := $hosts }}
+{{- $app := index $.Values.services $name }}
+{{- $resourceOverrides := default dict $app.resources }}
+{{- range $resource, $_ := $resourceOverrides.requests }}
+{{- if not (get (default dict $resourceOverrides.limits) $resource) }}
+{{- fail (printf "services.%s.resources.requests.%s requires a matching resources.limits.%s override" $name $resource $resource) }}
+{{- end }}
+{{- end }}
+{{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) $resourceOverrides }}
+{{- $overrides := default dict $app.env }}
+{{- $identity := eq $name "identity-service" }}
+{{- $workerKey := printf "Modules__%s__BackgroundProcessingEnabled" (default "" $host.module) }}
+{{- $backgroundEnabled := $app.backgroundProcessingEnabled }}
+{{- if and $host.module (hasKey $overrides $workerKey) }}
+{{- fail (printf "set services.%s.backgroundProcessingEnabled instead of overriding %s in env" $name $workerKey) }}
+{{- end }}
+{{- if $identity }}
+{{- range $key := list "AuthOptions__SeedDemoUsers" "AuthOptions__SigningKeyPath" "AuthOptions__DataProtectionKeysPath" }}
+{{- if hasKey $overrides $key }}
+{{- fail (printf "%s is managed by the chart; use the identity values instead of overriding it in env" $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $sharedIdentityKeys := and $.Values.identity.existingKeysClaim $.Values.identity.signingKeySecret (not $.Values.identity.seedDemoUsers) }}
+{{- $single := or $backgroundEnabled (and $identity (not $sharedIdentityKeys)) }}
+{{- if and $single (or (ne (int $app.replicas) 1) $app.autoscaling.enabled) }}
+{{- fail (printf "%s requires one replica and autoscaling disabled when background processing is enabled or Identity is not configured with shared keys and demo seeding disabled" $name) }}
+{{- end }}
+{{- $selector := include "booking.selector" (dict "name" $name "release" $.Release.Name) }}
+{{- $env := dict
+  "Jwt__Authority" $.Values.publicOrigin
+  "Jwt__MetadataAddress" "http://identity-service:8080/.well-known/openid-configuration"
+  "ObservabilityOptions__UseOTLPExporter" "false"
+-}}
+{{- if $host.module }}
+{{- $_ := set $env $workerKey (toString $backgroundEnabled) }}
+{{- end }}
+{{- if $identity }}
+{{- $_ := set $env "AuthOptions__IssuerUri" $.Values.publicOrigin }}
+{{- $_ := set $env "AuthOptions__SeedDemoUsers" (toString $.Values.identity.seedDemoUsers) }}
+{{- $_ := set $env "AuthOptions__SigningKeyPath" "/identity-keys/tempkey.jwk" }}
+{{- $_ := set $env "AuthOptions__DataProtectionKeysPath" "/identity-keys/DataProtection-Keys" }}
+{{- $_ := set $env "AuthOptions__DataProtectionApplicationName" $.Values.identity.dataProtectionApplicationName }}
+{{- end }}
+{{- if eq $name "booking-host" }}
+{{- $_ := set $env "Grpc__FlightAddress" "http://flight-service:5203" }}
+{{- $_ := set $env "Grpc__PassengerAddress" "http://passenger-service:5201" }}
+{{- end }}
+{{- if eq $name "gateway" }}
+{{- $_ := set $env "Gateway__ProxyReadiness" "true" }}
+{{- range $route, $destination := dict
+  "identity-oidc" "identity-service" "identity-discovery" "identity-service"
+  "identity-api" "identity-service" "flight-api" "flight-service"
+  "passenger-api" "passenger-service" "booking-api" "booking-host"
+  "api-fallback" "identity-service" "monolith-fallback" "identity-service"
+  "standalone-readiness" "booking-host"
+}}
+{{- $_ := set $env (printf "ReverseProxy__Routes__%s__ClusterId" $route) $destination }}
+{{- end }}
+{{- range $destination, $address := dict
+  "identity-service" "http://identity-service:8080"
+  "flight-service" "http://flight-service:5202"
+  "passenger-service" "http://passenger-service:5200"
+  "booking-host" "http://booking-host:8080"
+}}
+{{- $_ := set $env (printf "ReverseProxy__Clusters__%s__Destinations__primary__Address" $destination) $address }}
+{{- end }}
+{{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__Match__Path" "/health/ready" }}
+{{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy" "anonymous" }}
+{{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__CorsPolicy" "gateway-cors" }}
+{{- end }}
+{{- $configMap := include "booking.appConfig" (dict "name" $name "namespace" $.Release.Namespace "env" (mergeOverwrite $env $overrides)) }}
+---
+{{ $configMap }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  {{- if not $app.autoscaling.enabled }}
+  replicas: {{ $app.replicas }}
+  {{- end }}
+  {{- if $single }}
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  {{- end }}
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $selector | nindent 8 }}
+      annotations:
+        checksum/config: {{ $configMap | sha256sum }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and $.Values.local.enabled $host.dependencies }}
+      initContainers:
+        - name: wait-for-dependencies
+          image: {{ $app.image | quote }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          command: [bash, -ec]
+          args:
+            - |
+              for endpoint in {{ $host.dependencies }}; do
+                until timeout 3s bash -c 'exec 3<>/dev/tcp/"$1"/"$2"' -- "${endpoint%:*}" "${endpoint##*:}"; do
+                  echo "Waiting for $endpoint"
+                  sleep 2
+                done
+              done
+          resources: {{- toYaml $resources | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $app.image | quote }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          {{- if $host.module }}
+          env:
+            - name: {{ $workerKey }}
+              value: {{ $backgroundEnabled | quote }}
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}
+            {{- if or $host.module $app.existingSecret }}
+            - secretRef:
+                name: {{ required (printf "services.%s.existingSecret is required" $name) $app.existingSecret }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $host.http }}
+            {{- with $host.grpc }}
+            - name: grpc
+              containerPort: {{ . }}
+            {{- end }}
+          startupProbe:
+            {{- include "booking.httpProbe" $host.live | nindent 12 }}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe: {{- include "booking.httpProbe" $host.ready | nindent 12 }}
+          livenessProbe: {{- include "booking.httpProbe" $host.live | nindent 12 }}
+          resources: {{- toYaml $resources | nindent 12 }}
+          {{- if $identity }}
+          volumeMounts:
+            - name: identity-keys
+              mountPath: /identity-keys
+            - name: identity-keys
+              mountPath: /app/keys
+              subPath: AutomaticSigningKeys
+            {{- if $.Values.identity.signingKeySecret }}
+            - name: signing-key
+              mountPath: /identity-keys/tempkey.jwk
+              subPath: tempkey.jwk
+              readOnly: true
+            {{- end }}
+          {{- end }}
+      {{- if $identity }}
+      volumes:
+        - name: identity-keys
+          persistentVolumeClaim:
+            claimName: {{ default "identity-keys" $.Values.identity.existingKeysClaim }}
+        {{- with $.Values.identity.signingKeySecret }}
+        - name: signing-key
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: tempkey.jwk
+                path: tempkey.jwk
+        {{- end }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $host.http }}
+      targetPort: http
+    {{- with $host.grpc }}
+    - name: grpc
+      port: {{ . }}
+      targetPort: grpc
+    {{- end }}
+{{- if $app.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $app.autoscaling.minReplicas }}
+  maxReplicas: {{ $app.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $app.autoscaling.targetCPUUtilization }}
+{{- end }}
+{{- end }}
+{{- if not .Values.identity.existingKeysClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: identity-keys
+  namespace: {{ .Release.Namespace }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- include "booking.storageClass" .Values.identity.keyStorageClassName | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ .Values.identity.keyStorage }}
+{{- end }}

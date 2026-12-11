@@ -1,0 +1,5 @@
+apiVersion: v2
+name: booking
+description: Kubernetes deployment for the Booking gateway and standalone module hosts
+type: application
+version: 0.1.0
