@@ -213,17 +213,12 @@ networks:
   booking:
     driver: bridge
 
-# Default volumes are for fresh local-dev verification. When transitioning an existing
-# coexistence Compose deployment at Wave 5, set external volume names or use an override
-# file mounting the existing coexistence volumes so migrated stores and identity keys persist.
+# Project-scoped volumes for fresh local-dev verification (`docker compose -p <name>`).
+# In production/Kubernetes, Wave 5 keeps existing managed databases/PVCs attached to each service
+# and only scales down and removes the monolith Deployment.
 volumes:
   postgres-data:
-    name: ${POSTGRES_DATA_VOLUME:-booking_microservices_postgres_data}
   mongo-data:
-    name: ${MONGO_DATA_VOLUME:-booking_microservices_mongo_data}
   rabbitmq-data:
-    name: ${RABBITMQ_DATA_VOLUME:-booking_microservices_rabbitmq_data}
   eventstore-data:
-    name: ${EVENTSTORE_DATA_VOLUME:-booking_microservices_eventstore_data}
   identity-keys:
-    name: ${IDENTITY_KEYS_VOLUME:-booking_microservices_identity_keys}
