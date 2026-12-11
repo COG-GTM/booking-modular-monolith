@@ -31,7 +31,8 @@ public static class GatewayExtensions
 
     public static WebApplication UseGateway(this WebApplication app)
     {
-        app.UseServiceDefaults();
+        var proxyReadiness = app.Configuration.GetValue<bool>("Gateway:ProxyReadiness");
+        app.UseServiceDefaults(mapReadiness: !proxyReadiness);
 
         app.UseMiddleware<CorrelationIdMiddleware>();
         app.UseMiddleware<RequestLoggingMiddleware>();
@@ -44,6 +45,9 @@ public static class GatewayExtensions
 
         app.MapHealthChecks(HealthPath);
         app.MapReverseProxy();
+
+        if (!app.Configuration.GetValue("Gateway:EnableMonolithFallback", true))
+            app.Map("/{**path}", () => Results.NotFound()).WithOrder(50);
 
         return app;
     }

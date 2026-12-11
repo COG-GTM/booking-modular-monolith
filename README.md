@@ -130,7 +130,7 @@
 
 ### Microservices migration (AB-488)
 
-Clients should call the YARP [API gateway](src/Gateway) (`http://localhost:5100` in docker-compose and Aspire), which forwards every route to the monolith and validates JWTs at the edge ([ADR 0010](docs/adr/0010-yarp-api-gateway-single-ingress.md)). Moving a module's routes to another host is a config-only change, e.g. `ReverseProxy__Routes__flight-api__ClusterId=flight-service` plus `ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service:5202`.
+Clients should call the YARP [API gateway](src/Gateway) (`http://localhost:5100` in Docker Compose and Aspire), which validates JWTs at the edge ([ADR 0010](docs/adr/0010-yarp-api-gateway-single-ingress.md)). Docker Compose defaults to forwarding routes to the monolith; [Aspire](#aspire) defaults to the extracted hosts. Moving a module's routes to another host is a config-only change, e.g. `ReverseProxy__Routes__flight-api__ClusterId=flight-service` plus `ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service:5202`.
 
 The monolith remains the current deployment. See the [proposed target architecture and migration diagrams](docs/architecture/target-architecture.md), [target-state diagram (SVG)](assets/booking-microservices-target.svg), and [architecture decision records](docs/adr/README.md) for the phased extraction of Identity, Flight, Passenger and Booking.
 
@@ -220,7 +220,22 @@ To run the application using the `Aspire App Host`, execute the following comman
 aspire run
 ```
 
-> Note:The `Aspire dashboard` will be available at `http://localhost:18888`
+The [Aspire dashboard](http://localhost:18888) shows the gateway and the four service hosts.
+Use the gateway at `http://localhost:5100` for OIDC and module REST calls. Each service
+uses its own database and only the backing resources it needs. Booking calls Flight and
+Passenger over Aspire-discovered gRPC endpoints. The services export OpenTelemetry data
+to both the dashboard and the local collector.
+
+To run the original monolith behind the gateway instead, stop the split topology and run:
+
+```bash
+Topology__UseMonolith=true aspire run
+```
+
+The two Aspire modes are mutually exclusive: only the selected hosts run background
+workers and consumers. The split mode uses separate service databases; switching mode is
+not a live data or identity migration. The standalone API and Docker Compose commands
+below are unchanged. Local HTTP, gRPC and demo credentials are for development only.
 
 > ### Docker Compose
 
@@ -229,6 +244,52 @@ To run this app in `Docker`, use the [docker-compose.yaml](./deployments/docker-
 ```bash
 docker-compose -f ./deployments/docker-compose/docker-compose.yaml up -d
 ```
+
+#### Standalone services
+
+To run YARP and the standalone Identity, Flight, Passenger and Booking hosts instead of the monolith:
+
+```bash
+docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml \
+  -f deployments/docker-compose/docker-compose.services.yaml up --build --wait
+bash scripts/smoke-compose-booking.sh
+```
+
+Use `http://localhost:5100` for OIDC discovery, tokens and module APIs. The gateway serves
+`/gateway/health` and routes `/health/ready` to Booking's readiness check, which includes
+Flight and Passenger gRPC. There is no standalone landing page at `/`.
+The examples in [booking.rest](booking.rest) default to the monolith at `https://localhost:3000`.
+In standalone Compose, port 3000 serves Grafana instead; set `@booking-modular-monolith-api`
+to `http://localhost:5100` before running those requests.
+Each host also has a
+loopback-only HTTP port for diagnostics: Passenger 5200, Flight 5202, Identity 5204 and Booking 5205.
+Booking calls Flight and Passenger on their Compose-internal gRPC ports, 5203 and 5201, respectively.
+The smoke script requires `curl`, `jq`, the default seeded Identity demo account and a seat on the
+seeded flight. Each successful run consumes one seat.
+
+Build any image independently by appending `build <service>` to the same two-file Compose command.
+The service names are `booking_gateway`, `identity-service`, `flight-service`, `passenger-service`
+and `booking-host`. If Docker Hub rate-limits pulls, the overlay accepts `POSTGRES_IMAGE`,
+`MONGO_IMAGE`, `RABBITMQ_IMAGE`, `REDIS_IMAGE` and `EVENTSTORE_IMAGE` overrides.
+cAdvisor is optional in the standalone project because it requires `/dev/kmsg`. To enable it
+on a supported host, add `--profile cadvisor` before `up`. Set `CADVISOR_HOST_PORT` if its
+default port (8080) is already in use.
+
+Stop the standalone project before switching back to the monolith or the infrastructure-only
+project: their infrastructure ports overlap. Include the cAdvisor profile so `down` also stops
+and removes cAdvisor if it was started:
+
+```bash
+docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml \
+  -f deployments/docker-compose/docker-compose.services.yaml --profile cadvisor down
+```
+
+Do not combine
+the service overlay with the monolith or Booking-only overlay. The standalone project initializes
+its own PostgreSQL volume on first use, uses the hosts' own databases and enables one background
+processor per module. Keep one replica per host while processing is enabled. Its Identity volume
+persists the development signing key and Data Protection keys across restarts; this is not a live
+monolith key or data migration. This topology is for local development only.
 
 > ### Build
 To `build` all modules, run this command in the `root` of the project:
@@ -252,9 +313,16 @@ dotnet test
 
 > ### Documentation Apis
 
-For checking `API documentation`, navigate to `/swagger` for `Swagger OpenAPI` or `/scalar/v1` for `Scalar OpenAPI` to visit list of endpoints.
+The split Aspire gateway does not serve API documentation. In Development, open
+`/swagger` or `/scalar/v1` on the Passenger host's HTTP URL shown in the Aspire
+dashboard. The Identity, Flight, and Booking hosts do not expose these pages.
+In monolith mode, open those paths on the monolith API's own URL (for Aspire,
+`https://localhost:3000`).
 
-As part of API testing, I created the [booking.rest](./booking.rest) file which can be run with the [REST Client](https://github.com/Huachao/vscode-restclient) `VSCode plugin`.
+Use [booking.rest](./booking.rest) with the VS Code [REST Client](https://github.com/Huachao/vscode-restclient)
+extension to send requests through the gateway at `http://localhost:5100`.
+If running the monolith API directly without the gateway, set the file's base URL
+to the API's HTTPS URL instead.
 
 # Support
 

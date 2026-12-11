@@ -41,6 +41,48 @@ public sealed class GatewayRepointingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task split_topology_does_not_forward_unmatched_requests_to_the_monolith()
+    {
+        var settings = FlightServiceRoute(_flightService.BaseAddress);
+        settings["Gateway:EnableMonolithFallback"] = "false";
+        await using var gateway = new GatewayTestHost(_monolith, settings);
+        using var client = gateway.CreateClient();
+
+        Assert.Equal("flight-service", await GetDownstreamAsync(client, FlightPath));
+        using var apiResponse = await client.PostAsync("/api/v1/unknown", null);
+        using var rootResponse = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.NotFound, apiResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, rootResponse.StatusCode);
+        Assert.Empty(_monolith.Requests);
+    }
+
+    [Fact]
+    public async Task standalone_topology_can_proxy_booking_readiness_without_proxying_gateway_liveness()
+    {
+        await using var gateway = new GatewayTestHost(
+            _monolith,
+            new Dictionary<string, string?>
+            {
+                ["Gateway:ProxyReadiness"] = "true",
+                ["ReverseProxy:Routes:standalone-readiness:Match:Path"] = "/health/ready",
+                ["ReverseProxy:Routes:standalone-readiness:ClusterId"] = "booking-host",
+                ["ReverseProxy:Routes:standalone-readiness:AuthorizationPolicy"] = "anonymous",
+                ["ReverseProxy:Clusters:booking-host:Destinations:primary:Address"] = _flightService.BaseAddress,
+            }
+        );
+        using var client = gateway.CreateClient();
+
+        using var live = await client.GetAsync("/health/live");
+        Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+        Assert.Empty(_flightService.Requests);
+
+        using var ready = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        Assert.Equal("/health/ready", Assert.Single(_flightService.Requests).Path);
+        Assert.Empty(_monolith.Requests);
+    }
+
+    [Fact]
     public async Task route_can_be_repointed_at_runtime_and_rolled_back_without_a_restart()
     {
         await using var gateway = new GatewayTestHost(_monolith);
