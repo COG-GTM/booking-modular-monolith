@@ -214,6 +214,18 @@ aspire run
 
 > Note:The `Aspire dashboard` will be available at `http://localhost:18888`
 
+
+> ### Seed Users
+
+The `Identity` module seeds the `samh` (admin) and `samh2` (user) accounts only when their passwords are configured and the user table is empty. No default password is shipped; a user whose password is not set is not created.
+
+```bash
+export IdentitySeedOptions__AdminPassword="$(openssl rand -hex 16)"
+export IdentitySeedOptions__UserPassword="$(openssl rand -hex 16)"
+```
+
+With Docker Compose, set `IDENTITY_SEED_ADMIN_PASSWORD` and `IDENTITY_SEED_USER_PASSWORD` instead. `booking.rest` reads the admin password from `IDENTITY_SEED_ADMIN_PASSWORD`.
+
 > ### Docker Compose
 
 To run this app in `Docker`, use the [docker-compose.yaml](./deployments/docker-compose/docker-compose.yaml) and execute the below command at the `root` of the application:
