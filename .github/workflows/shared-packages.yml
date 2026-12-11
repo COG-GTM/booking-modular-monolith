@@ -47,6 +47,8 @@ jobs:
           global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
       - name: Test version selection
         run: python3 scripts/test-select-shared-package-groups.py
+      - name: Check wire contract compatibility
+        run: dotnet test src/Contracts/Contract.Test/Contract.Test.csproj -c Release
       - name: Verify and pack shared packages
         id: pack
         env:
