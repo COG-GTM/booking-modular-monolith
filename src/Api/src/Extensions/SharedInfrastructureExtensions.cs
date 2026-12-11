@@ -12,6 +12,8 @@ using Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Passenger;
+using PersistMessageExtensions = BuildingBlocks.PersistMessageProcessor.Extensions;
+using PostgresExtensions = BuildingBlocks.EFCore.Extensions;
 
 namespace Api.Extensions;
 
@@ -68,31 +70,34 @@ public static class SharedInfrastructureExtensions
     private static void AddMonolithPostgresReadiness(WebApplicationBuilder builder)
     {
         var checks = builder.Services.AddHealthChecks();
-        var identity = BuildingBlocks.EFCore.Extensions.ResolvePostgresConnectionString(
-            builder.Configuration,
-            nameof(Identity)
+        AddPostgresCheck(
+            "identity-postgres",
+            config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Identity)),
+            ["ready"]
         );
-        if (!string.IsNullOrWhiteSpace(identity))
-            checks.AddNpgSql(identity, name: "identity-postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
+        AddPostgresCheck(
+            "passenger-postgres",
+            config => PostgresExtensions.ResolvePostgresConnectionString(config, nameof(Passenger)),
+            ["ready"]
+        );
+        AddPostgresCheck(
+            "booking-outbox",
+            config => PersistMessageExtensions.ResolvePersistMessageConnectionString(config, nameof(Booking)),
+            ["booking-ready", "ready"]
+        );
 
-        var passenger = BuildingBlocks.EFCore.Extensions.ResolvePostgresConnectionString(
-            builder.Configuration,
-            nameof(Passenger)
-        );
-        if (!string.IsNullOrWhiteSpace(passenger))
-            checks.AddNpgSql(passenger, name: "passenger-postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
-
-        var bookingOutbox = BuildingBlocks.PersistMessageProcessor.Extensions.ResolvePersistMessageConnectionString(
-            builder.Configuration,
-            nameof(Booking)
-        );
-        if (!string.IsNullOrWhiteSpace(bookingOutbox))
-            checks.AddNpgSql(
-                bookingOutbox,
-                name: "booking-outbox",
-                tags: ["booking-ready", "ready"],
-                timeout: TimeSpan.FromSeconds(2)
-            );
+        void AddPostgresCheck(string name, Func<IConfiguration, string?> resolve, string[] tags)
+        {
+            if (!string.IsNullOrWhiteSpace(resolve(builder.Configuration)))
+                checks.AddNpgSql(
+                    provider =>
+                        resolve(provider.GetRequiredService<IConfiguration>())
+                        ?? throw new InvalidOperationException($"The connection string for {name} is required."),
+                    name: name,
+                    tags: tags,
+                    timeout: TimeSpan.FromSeconds(2)
+                );
+        }
     }
 
     public static WebApplication UserSharedInfrastructure(this WebApplication app)
