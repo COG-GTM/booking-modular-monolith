@@ -30,11 +30,17 @@ def changed_groups(base, root):
         ["git", "ls-tree", "-r", "--name-only", base, "--", *VERSION_FILES.values()],
         cwd=root, text=True,
     ).splitlines()
+    selected = {}
+    current_versions = {}
     for group, path in VERSION_FILES.items():
         current = read_version((root / path).read_bytes())
+        current_versions[group] = current
         prior = read_version(subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=root)) if path in prior_files else None
         if current != prior:
-            yield group, current
+            selected[group] = current
+    if "building-blocks" in selected and "messages" not in selected:
+        yield "messages-dependency", current_versions["messages"]
+    yield from selected.items()
 
 
 if __name__ == "__main__":

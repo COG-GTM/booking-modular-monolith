@@ -23,6 +23,10 @@ while read -r group version; do
     echo "Staging $group $version for release."
     case "$group" in
         messages) cp "nuget-feed/Booking.Contracts.Messages.$version.nupkg" "$output/publish/" ;;
+        messages-dependency)
+            mkdir -p "$output/publish/dependencies"
+            cp "nuget-feed/Booking.Contracts.Messages.$version.nupkg" "$output/publish/dependencies/"
+            ;;
         grpc) cp "$output/packed/Booking.Grpc.Contracts.$version.nupkg" "$output/publish/" ;;
         building-blocks) cp "$output/packed"/BuildingBlocks.*."$version".nupkg "$output/publish/" ;;
         *) echo "Unknown package group: $group" >&2; exit 1 ;;

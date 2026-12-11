@@ -45,7 +45,7 @@ class PackageSelectionTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     list(selector["changed_groups"]("base", root)),
-                    [("grpc", "1.1.0"), ("building-blocks", "1.0.0-preview.2")],
+                    [("messages-dependency", "1.0.0"), ("grpc", "1.1.0"), ("building-blocks", "1.0.0-preview.2")],
                 )
 
 
@@ -102,7 +102,7 @@ class PackagePipelineTests(unittest.TestCase):
             ["messages 1.1.0", "building-blocks 2.0.0"],
         )
 
-    def test_pack_stages_only_changed_packages(self):
+    def test_pack_stages_changed_packages_and_message_dependency(self):
         scripts = self.install_scripts("pack-shared-packages.sh", "pack-building-blocks.sh")
         (scripts / "verify-contracts-package.sh").write_text("exit 0\n", encoding="utf-8")
         self.write_version("messages", "<Version>1.0.0</Version>")
@@ -113,11 +113,10 @@ class PackagePipelineTests(unittest.TestCase):
         project.write_text("<Project />", encoding="utf-8")
         baseline = self.commit_versions()
 
-        self.write_version("messages", "<Version>1.1.0</Version>")
         self.write_version("building-blocks", "<VersionPrefix>1.1.0</VersionPrefix><VersionSuffix>preview.1</VersionSuffix>")
         feed = self.root / "nuget-feed"
         feed.mkdir()
-        messages = "Booking.Contracts.Messages.1.1.0.nupkg"
+        messages = "Booking.Contracts.Messages.1.0.0.nupkg"
         (feed / messages).touch()
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
@@ -144,7 +143,9 @@ class PackagePipelineTests(unittest.TestCase):
             [path.name for path in (output / "packed").iterdir()],
             ["Booking.Grpc.Contracts.1.0.0.nupkg", building_blocks],
         )
-        self.assertCountEqual([path.name for path in (output / "publish").iterdir()], [messages, building_blocks])
+        publish = output / "publish"
+        self.assertCountEqual([path.name for path in publish.glob("*.nupkg")], [building_blocks])
+        self.assertCountEqual([path.name for path in (publish / "dependencies").iterdir()], [messages])
 
 
 if __name__ == "__main__":
