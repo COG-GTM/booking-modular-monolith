@@ -12,8 +12,10 @@
 {{- $app := index $.Values.services $name }}
 {{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) (default dict $app.resources) }}
 {{- $identity := eq $name "identity-service" }}
+{{- $workerKey := printf "Modules__%s__BackgroundProcessingEnabled" (default "" $host.module) }}
+{{- $backgroundEnabled := $app.backgroundProcessingEnabled }}
 {{- $sharedIdentityKeys := and $.Values.identity.existingKeysClaim $.Values.identity.signingKeySecret (not $.Values.identity.seedDemoUsers) }}
-{{- $single := or $app.backgroundProcessingEnabled (and $identity (not $sharedIdentityKeys)) }}
+{{- $single := or $backgroundEnabled (and $identity (not $sharedIdentityKeys)) }}
 {{- if and $single (or (ne (int $app.replicas) 1) $app.autoscaling.enabled) }}
 {{- fail (printf "%s requires one replica and autoscaling disabled when background processing is enabled or Identity is not configured with shared keys and demo seeding disabled" $name) }}
 {{- end }}
@@ -24,7 +26,7 @@
   "ObservabilityOptions__UseOTLPExporter" "false"
 -}}
 {{- if $host.module }}
-{{- $_ := set $env (printf "Modules__%s__BackgroundProcessingEnabled" $host.module) (toString $app.backgroundProcessingEnabled) }}
+{{- $_ := set $env $workerKey (toString $backgroundEnabled) }}
 {{- end }}
 {{- if $identity }}
 {{- $_ := set $env "AuthOptions__IssuerUri" $.Values.publicOrigin }}
@@ -59,16 +61,9 @@
 {{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__AuthorizationPolicy" "anonymous" }}
 {{- $_ := set $env "ReverseProxy__Routes__standalone-readiness__CorsPolicy" "gateway-cors" }}
 {{- end }}
+{{- $configMap := include "booking.appConfig" (dict "name" $name "namespace" $.Release.Namespace "env" (merge $env (default dict $app.env))) }}
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ $name }}
-  namespace: {{ $.Release.Namespace }}
-data:
-  {{- range $key, $value := merge $env (default dict $app.env) }}
-  {{ $key }}: {{ $value | quote }}
-  {{- end }}
+{{ $configMap }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -89,7 +84,7 @@ spec:
     metadata:
       labels: {{- $selector | nindent 8 }}
       annotations:
-        checksum/config: {{ merge $env (default dict $app.env) | toJson | sha256sum }}
+        checksum/config: {{ $configMap | sha256sum }}
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
@@ -118,11 +113,8 @@ spec:
           imagePullPolicy: {{ $.Values.imagePullPolicy }}
           {{- if $host.module }}
           env:
-            - name: Modules__{{ $host.module }}__BackgroundProcessingEnabled
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ $name }}
-                  key: Modules__{{ $host.module }}__BackgroundProcessingEnabled
+            - name: {{ $workerKey }}
+              value: {{ $backgroundEnabled | quote }}
           {{- end }}
           envFrom:
             - configMapRef:
