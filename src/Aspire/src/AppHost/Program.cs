@@ -125,16 +125,11 @@ var rabbitmq = builder
             e.IsProxied = true;
             e.IsExternal = true;
         }
-    );
-
-if (builder.ExecutionContext.IsPublishMode)
-{
+    )
+    .WithDataVolume("rabbitmq-data")
     // The data directory is keyed by node name; pin it so a recreated container reopens the same store.
-    rabbitmq
-        .WithDataVolume("rabbitmq-data")
-        .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
-        .WithLifetime(ContainerLifetime.Persistent);
-}
+    .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
+    .WithLifetime(ContainerLifetime.Persistent);
 
 // // 3. Observability Services
 var jaeger = builder

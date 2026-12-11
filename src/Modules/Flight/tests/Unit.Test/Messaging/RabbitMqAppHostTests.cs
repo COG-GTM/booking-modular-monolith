@@ -10,7 +10,7 @@ public class RabbitMqAppHostTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task should_persist_rabbitmq_data_only_in_publish_mode(bool publish)
+    public async Task should_persist_rabbitmq_data_in_run_and_publish_modes(bool publish)
     {
         string[] args = publish
             ? ["--operation", "publish", "--publisher", "docker-compose", "--output-path", Path.GetTempPath()]
@@ -28,20 +28,11 @@ public class RabbitMqAppHostTests
             await annotation.Callback(environment);
         }
 
-        if (publish)
-        {
-            var volume = dataMounts.Should().ContainSingle().Subject;
-            volume.Source.Should().Be("rabbitmq-data");
-            volume.Type.Should().Be(ContainerMountType.Volume);
-            volume.IsReadOnly.Should().BeFalse();
-            lifetimes.Should().ContainSingle().Which.Lifetime.Should().Be(ContainerLifetime.Persistent);
-            environment.EnvironmentVariables.Should().Contain("RABBITMQ_NODENAME", "rabbit@localhost");
-        }
-        else
-        {
-            dataMounts.Should().BeEmpty();
-            lifetimes.Should().NotContain(annotation => annotation.Lifetime == ContainerLifetime.Persistent);
-            environment.EnvironmentVariables.Should().NotContainKey("RABBITMQ_NODENAME");
-        }
+        var volume = dataMounts.Should().ContainSingle().Subject;
+        volume.Source.Should().Be("rabbitmq-data");
+        volume.Type.Should().Be(ContainerMountType.Volume);
+        volume.IsReadOnly.Should().BeFalse();
+        lifetimes.Should().ContainSingle().Which.Lifetime.Should().Be(ContainerLifetime.Persistent);
+        environment.EnvironmentVariables.Should().Contain("RABBITMQ_NODENAME", "rabbit@localhost");
     }
 }
