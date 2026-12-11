@@ -107,6 +107,23 @@ class PackagePipelineTests(unittest.TestCase):
             ["messages 1.1.0", "grpc 1.2.0"],
         )
 
+    def test_base_project_uses_current_sdk_after_sdk_upgrade(self):
+        self.install_scripts()
+        self.write_version("messages", "<Version>1.0.0</Version>")
+        self.write_version("grpc", "<Version>1.0.0</Version>")
+        self.write_version("building-blocks", "<VersionPrefix>1.0.0</VersionPrefix>")
+        messages = self.root / selector["VERSION_PROJECTS"]["messages"]
+        sdk_pin = messages.with_name("global.json")
+        sdk_pin.write_text('{"sdk":{"version":"99.0.100","rollForward":"disable"}}', encoding="utf-8")
+        baseline = self.commit_versions()
+
+        sdk_pin.unlink()
+        self.write_version("messages", "<Version>1.1.0</Version>")
+        self.assertEqual(
+            self.run_command("python3", "scripts/select-shared-package-groups.py", baseline).splitlines(),
+            ["messages 1.1.0"],
+        )
+
     def test_pack_stages_changed_packages_and_message_dependency(self):
         scripts = self.install_scripts("pack-shared-packages.sh", "pack-building-blocks.sh")
         (scripts / "verify-contracts-package.sh").write_text("exit 0\n", encoding="utf-8")

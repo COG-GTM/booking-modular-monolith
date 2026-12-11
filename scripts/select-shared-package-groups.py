@@ -12,12 +12,12 @@ VERSION_PROJECTS = {
 }
 
 
-def evaluate_version(project, property_name):
+def evaluate_version(project, property_name, sdk_directory):
     if not project.is_file():
         return None
     version = subprocess.check_output(
-        ["dotnet", "msbuild", project.name, "-nologo", "-p:Configuration=Release", f"-getProperty:{property_name}"],
-        cwd=project.parent, text=True,
+        ["dotnet", "msbuild", str(project), "-nologo", "-p:Configuration=Release", f"-getProperty:{property_name}"],
+        cwd=sdk_directory, text=True,
     ).strip()
     if not version:
         raise ValueError(f"No {property_name} evaluated for {project}.")
@@ -34,11 +34,12 @@ def changed_groups(base, root):
             tree.extractall(archived, filter="data")
         for group, path in VERSION_PROJECTS.items():
             property_name = "Version" if group == "messages" else "PackageVersion"
-            current = evaluate_version(root / path, property_name)
+            project = root / path
+            current = evaluate_version(project, property_name, project.parent)
             if current is None:
                 raise FileNotFoundError(root / path)
             current_versions[group] = current
-            prior = evaluate_version(Path(archived) / path, property_name)
+            prior = evaluate_version(Path(archived) / path, property_name, project.parent)
             if current != prior:
                 selected[group] = current
     if "building-blocks" in selected and "messages" not in selected:
