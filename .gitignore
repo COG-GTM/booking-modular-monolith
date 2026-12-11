@@ -445,3 +445,4 @@ fabric.properties
 
 # IdentityServer runtime signing keys
 src/Api/src/keys/
+src/Modules/Identity/Host/keys/

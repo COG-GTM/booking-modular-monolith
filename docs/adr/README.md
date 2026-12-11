@@ -10,10 +10,12 @@ These records define the target architecture and implementation decisions for th
 | [0004](0004-contract-versioning-and-compatibility.md) | Contract and protobuf compatibility | Proposed |
 | [0010](0010-yarp-api-gateway-single-ingress.md) | YARP API gateway as the single public ingress (AB-489) | Proposed |
 | [0011](0011-independent-service-artifact-pipelines.md) | Independent service and shared package publishing (AB-490) | Proposed |
+| [0012](0012-standalone-kubernetes-deployment.md) | Deploy the standalone services on Kubernetes (AB-491) | Proposed |
 | [0013](0013-per-service-database-and-outbox-isolation.md) | Per-service database, outbox/inbox, and MongoDB read-store isolation (AB-492) | Proposed |
 | [0014](0014-standalone-identity-host.md) | Standalone Identity service host (AB-493) | Proposed |
 | [0015](0015-shared-grpc-contracts-and-discovery.md) | Shared gRPC contracts, service discovery and readiness | Proposed |
 | [0017](0017-standalone-booking-host.md) | Standalone Booking host and isolated stores | Proposed |
+| [0018](0018-aspire-local-service-topology.md) | Aspire local service topology (AB-497) | Proposed |
 | [0020](0020-focused-building-blocks-packages.md) | Focused BuildingBlocks packages | Proposed |
 | [0021](0021-rabbitmq-transport-for-integration-events.md) | RabbitMQ transport, per-module endpoints and inbox (AB-501) | Proposed |
 | [0022](0022-standalone-flight-host.md) | Standalone Flight host | Proposed |

@@ -151,11 +151,16 @@ public static class Extensions
                         options.RecordException = true;
                         // Don't trace requests to the health endpoint to avoid filling the dashboard with noise
                         options.Filter = httpContext =>
-                                             !(httpContext.Request.Path.StartsWithSegments(
-                                                   HealthEndpointPath, StringComparison.OrdinalIgnoreCase) ||
-                                               httpContext.Request.Path.StartsWithSegments(
-                                                   AlivenessEndpointPath, StringComparison.OrdinalIgnoreCase
-                                               ));
+                            !(
+                                httpContext.Request.Path.StartsWithSegments(
+                                    HealthEndpointPath,
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                                || httpContext.Request.Path.StartsWithSegments(
+                                    AlivenessEndpointPath,
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                            );
                     })
                     .AddGrpcClientInstrumentation()
                     .AddHttpClientInstrumentation(instrumentationOptions =>
@@ -177,7 +182,6 @@ public static class Extensions
 
         return builder;
     }
-
 
     public static WebApplication UseCustomObservability(this WebApplication app)
     {
@@ -250,11 +254,14 @@ public static class Extensions
         {
             // we can just one `AddOtlpExporter` and in development use `aspire-dashboard` OTLP endpoint address as `OTLPExporterEndpoint` and in production we can use `otel-collector` OTLP endpoint address
             ArgumentNullException.ThrowIfNull(observabilityOptions.OTLPOptions);
-            tracing.AddOtlpExporter(x =>
-            {
-                x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
-                x.Protocol = OtlpExportProtocol.Grpc;
-            });
+            tracing.AddOtlpExporter(
+                "aspire-dashboard",
+                x =>
+                {
+                    x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
+                    x.Protocol = OtlpExportProtocol.Grpc;
+                }
+            );
         }
 
         if (observabilityOptions.UseGrafanaExporter)
@@ -295,11 +302,14 @@ public static class Extensions
         {
             // we can just one `AddOtlpExporter` and in development use `aspire-dashboard` OTLP endpoint address as `OTLPExporterEndpoint` and in production we can use `otel-collector` OTLP endpoint address
             ArgumentNullException.ThrowIfNull(observabilityOptions.OTLPOptions);
-            metrics.AddOtlpExporter(x =>
-            {
-                x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
-                x.Protocol = OtlpExportProtocol.Grpc;
-            });
+            metrics.AddOtlpExporter(
+                "aspire-dashboard",
+                x =>
+                {
+                    x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
+                    x.Protocol = OtlpExportProtocol.Grpc;
+                }
+            );
         }
 
         if (observabilityOptions.UseGrafanaExporter)
@@ -331,11 +341,14 @@ public static class Extensions
         {
             // we can just one `AddOtlpExporter` and in development use `aspire-dashboard` OTLP endpoint address as `OTLPExporterEndpoint` and in production we can use `otel-collector` OTLP endpoint address
             ArgumentNullException.ThrowIfNull(observabilityOptions.OTLPOptions);
-            openTelemetryLoggerOptions.AddOtlpExporter(x =>
-            {
-                x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
-                x.Protocol = OtlpExportProtocol.Grpc;
-            });
+            openTelemetryLoggerOptions.AddOtlpExporter(
+                "aspire-dashboard",
+                x =>
+                {
+                    x.Endpoint = new Uri(observabilityOptions.AspireDashboardOTLPOptions.OTLPGrpcExporterEndpoint);
+                    x.Protocol = OtlpExportProtocol.Grpc;
+                }
+            );
         }
 
         if (observabilityOptions.UseGrafanaExporter)
