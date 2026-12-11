@@ -99,7 +99,7 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
 ### Wave 1 — Passenger (`passenger_modular_monolith` -> `passenger_service`)
 
 1. **Schema bootstrap:** Apply EF Core migrations to `passenger_service` before starting the host (`dotnet ef database update` or a pre-generated SQL migration script).
-2. **PostgreSQL backfill:** Copy domain tables (excluding `persist_message` processed history) from `passenger_modular_monolith` into `passenger_service` via `pg_dump --data-only --table=passenger` + `pg_restore`, or PostgreSQL logical replication (`CREATE PUBLICATION` / `CREATE SUBSCRIPTION`) until lag is `0`.
+2. **PostgreSQL backfill:** Copy domain tables (excluding `persist_message` processed history) from `passenger_modular_monolith` into `passenger_service` via `pg_dump -Fc --data-only --table=passenger` + `pg_restore`, or PostgreSQL logical replication (`CREATE PUBLICATION` / `CREATE SUBSCRIPTION`) until lag is `0`.
 3. **MongoDB read-model backfill:** Copy the `passenger` collection from `passenger_read` (or legacy `booking_modular_monolith_read` if not yet split) into `passenger_service_read` using `mongodump` / `mongorestore`.
 4. **Parity check:** Compare row counts and latest timestamps between `passenger_modular_monolith` and `passenger_service`, and document counts between `passenger_read.passenger` and `passenger_service_read.passenger`.
 
@@ -128,7 +128,7 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
 
 ## 6. Wave-by-Wave Cutover & Rollback Procedures
 
-> **Compose hostname note:** In the coexistence Compose stack (`deployments/docker-compose/docker-compose.yaml` + `docker-compose.booking.yaml`), standalone service hostnames are `passenger-service`, `flight-service`, `booking-host`, and `identity-service`. In the post-cutover Compose stack (`docker-compose.microservices.yaml`), they are `passenger`, `flight`, `booking`, and `identity`. The commands below use the **coexistence** hostnames during Waves 1–4.
+> **Compose hostname note:** In the coexistence Compose stack (`deployments/docker-compose/docker-compose.yaml`), standalone service hostnames are `passenger-service`, `flight-service`, and `identity-service`. Add the Booking overlay (`docker-compose.booking.yaml`, hostname `booking-host`) only when executing **Wave 3** after Booking backfill is ready (because that overlay switches `booking-api` to `booking-host` and disables the monolith Booking worker). In the fresh local-dev post-cutover stack (`docker-compose.microservices.yaml`), hostnames are `passenger`, `flight`, `booking`, and `identity`. The commands below use the **coexistence** hostnames during Waves 1–4.
 
 ### Wave 1: Passenger
 
@@ -147,11 +147,11 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
 8. Verify `GET /api/v1/passenger/{id}` via Gateway returns `200` and logs show `cluster passenger`.
 
 **Rollback:**
-1. Flip Gateway `ReverseProxy__Routes__passenger-api__ClusterId=monolith` (pausing new Passenger writes to `passenger-service`).
+1. Enter a brief write-pause window for Passenger mutations (or block mutating Passenger requests at the Gateway) so no writes land against stale monolith state.
 2. Wait for `passenger_service` outbox (`persist_message` where `message_status = 1`) to drain to `0`, then set `PASSENGER_SERVICE_BACKGROUND_PROCESSING_ENABLED=false` on `passenger-service`.
-3. Reconcile any Passenger rows created during the cutover window back to `passenger_modular_monolith` / `passenger_read`.
-4. Repoint Booking's `Grpc__PassengerAddress` back to the monolith gRPC endpoint.
-5. Set `MONOLITH_PASSENGER_BACKGROUND_PROCESSING_ENABLED=true` on the monolith and verify `GET /api/v1/passenger/{id}` logs `cluster monolith`.
+3. Reconcile **both newly created Passenger rows and updates to existing rows** (e.g., `CompleteRegisterPassenger` updates) from `passenger_service` / `passenger_service_read` back into `passenger_modular_monolith` / `passenger_read` (upsert by primary key).
+4. Repoint Booking's `Grpc__PassengerAddress` back to the monolith gRPC endpoint and flip Gateway `ReverseProxy__Routes__passenger-api__ClusterId=monolith`.
+5. Set `MONOLITH_PASSENGER_BACKGROUND_PROCESSING_ENABLED=true` on the monolith, end the write pause, and verify `GET /api/v1/passenger/{id}` logs `cluster monolith`.
 
 ### Wave 2: Flight
 
@@ -170,11 +170,11 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
 8. Verify `GET /api/v1/flight/get-available-flights` and `GET /api/v1/flight/get-available-seats/{id}` via Gateway log `cluster flight`.
 
 **Rollback:**
-1. Flip Gateway `ReverseProxy__Routes__flight-api__ClusterId=monolith` and briefly pause Booking writes so no new seat reservations occur mid-rollback.
+1. Enter a brief write-pause window for Flight and Booking mutations (including `POST /api/v1/flight/reserve-seat` and Booking gRPC calls) so no writes hit stale monolith seat data.
 2. Wait for `flight_service` outbox (`persist_message` where `message_status = 1`) to drain to `0`, then set `FLIGHT_HOST_BACKGROUND_PROCESSING_ENABLED=false` on `flight-service`.
-3. Reconcile all seat reservations and flight mutations accepted during the cutover window back to `flight_modular_monolith` / `flight_read` **before** re-enabling monolith Flight writes (preventing double-booking of already-reserved seats).
-4. Repoint Booking's `Grpc__FlightAddress` back to the monolith gRPC endpoint and resume Booking writes.
-5. Set `MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=true` on the monolith and verify `GET /api/v1/flight/get-available-flights` logs `cluster monolith`.
+3. Reconcile all seat reservations and flight mutations (inserts and updates) accepted during the cutover window back to `flight_modular_monolith` / `flight_read` **before** restoring monolith Flight routing.
+4. Repoint Booking's `Grpc__FlightAddress` back to the monolith gRPC endpoint and flip Gateway `ReverseProxy__Routes__flight-api__ClusterId=monolith`.
+5. Set `MONOLITH_FLIGHT_BACKGROUND_PROCESSING_ENABLED=true` on the monolith, end the write pause, and verify `GET /api/v1/flight/get-available-flights` logs `cluster monolith`.
 
 ### Wave 3: Booking
 
@@ -192,10 +192,11 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
 7. Verify `POST /api/v1/booking` via Gateway logs `cluster booking`, writes to Booking's EventStoreDB, projects to `booking_host_read`, and reserves the seat in `flight-service`.
 
 **Rollback:**
-1. Flip Gateway `ReverseProxy__Routes__booking-api__ClusterId=monolith` (stopping new Booking writes to `booking-host`).
+1. Enter a brief write-pause window for Booking mutations so no new bookings land on either store during handover.
 2. Wait for `booking_host_outbox` (`persist_message` where `message_status = 1`) to drain to `0` while `booking-host`'s worker is still running, **then** set `Modules__Booking__BackgroundProcessingEnabled=false` on `booking-host`.
-3. Reconcile any new `Booking-*` events appended during the cutover window back into the monolith EventStoreDB.
-4. Set `Modules__Booking__BackgroundProcessingEnabled=true` on the monolith and verify `POST /api/v1/booking` logs `cluster monolith`.
+3. Reconcile any new `Booking-*` events appended during the cutover window back into the monolith EventStoreDB **before** restoring monolith Booking routing.
+4. Flip Gateway `ReverseProxy__Routes__booking-api__ClusterId=monolith` and set `Modules__Booking__BackgroundProcessingEnabled=true` on the monolith.
+5. End the write pause and verify `POST /api/v1/booking` logs `cluster monolith`.
 
 ### Wave 4: Identity
 
@@ -220,11 +221,11 @@ Perform initial backfill **before** the maintenance/handover window, then reconc
    - `POST /api/v1/identity/register-user` publishes `UserCreated` over RabbitMQ and creates a Passenger projection in `passenger_service_read`.
 
 **Rollback:**
-1. Flip `identity-oidc`, `identity-discovery`, and `identity-api` `ClusterId` back to `monolith`.
-2. Restore `Jwt__MetadataAddress` on Gateway and services to the monolith discovery URL.
-3. Wait for `identity_service` outbox (`persist_message` where `message_status = 1`) to drain to `0`, then set `IDENTITY_SERVICE_BACKGROUND_PROCESSING_ENABLED=false` on `identity-service`.
-4. Reconcile any users registered during the cutover window back to `identity_modular_monolith`.
-5. Set `MONOLITH_IDENTITY_BACKGROUND_PROCESSING_ENABLED=true` on the monolith and verify `/connect/token` and `/api/v1/identity/register-user` log `cluster monolith`.
+1. Enter a brief maintenance/write-pause window for Identity mutations (registrations, password/lockout changes, and token issuance) so locked-out accounts cannot authenticate against stale monolith records.
+2. Wait for `identity_service` outbox (`persist_message` where `message_status = 1`) to drain to `0`, then set `IDENTITY_SERVICE_BACKGROUND_PROCESSING_ENABLED=false` on `identity-service`.
+3. Reconcile **all** Identity changes from the cutover window — newly registered users, role/claim changes, password hashes, security stamps, and lockout state (`lockout_end`, `access_failed_count`) — from `identity_service` back to `identity_modular_monolith` **before** restoring monolith Identity routing.
+4. Restore `Jwt__MetadataAddress` on Gateway and services to the monolith discovery URL and flip `identity-oidc`, `identity-discovery`, and `identity-api` `ClusterId` back to `monolith`.
+5. Set `MONOLITH_IDENTITY_BACKGROUND_PROCESSING_ENABLED=true` on the monolith, end the maintenance pause, and verify `/connect/token` and `/api/v1/identity/register-user` log `cluster monolith`.
 
 ---
 
@@ -237,7 +238,7 @@ Execute Wave 5 only after Waves 1–4 have completed their bake period and Gatew
 2. **Disable module composition in `src/Api` (staged drain):**
    `src/Api/src/Program.cs` supports per-module composition switches (`Modules:<Module>:Enabled`, default `true`). As each wave finishes its rollback window, set `Modules__<Module>__Enabled=false` on `src/Api` to remove that module's DI registrations, endpoints, and MassTransit consumers before terminating the monolith process.
 3. **Remove the monolith host from runtime deployments:**
-   In Kubernetes, scale the monolith Deployment to `0` replicas and delete its Service/Deployment manifests after the rollback window closes (keeping all existing persistent volumes/managed databases intact). For local Compose transitions from `docker-compose.yaml` to `deployments/docker-compose/docker-compose.microservices.yaml`, stop `booking_gateway` and `booking_modular_monolith` first to free port `5100`, and attach the existing coexistence data volumes (`postgres-data`, `mongo-data`, `eventstore-data`, `rabbitmq-data`, and `identity-keys` as `external: true` overrides) rather than creating fresh volumes so migrated data and Identity signing keys are preserved.
+   In Kubernetes/production, scale the monolith Deployment to `0` replicas and delete its Service/Deployment manifests after the rollback window closes (all service-owned managed databases and persistent volumes remain attached to the standalone services without volume migration). For local Compose development, stop the coexistence stack (`docker compose down`) first so port `5100` and backing-store containers are released, then use `deployments/docker-compose/docker-compose.microservices.yaml` as a clean local post-cutover reference deployment.
 4. **Archive and retire monolith databases:**
    Take final encrypted backups of `identity_modular_monolith`, `flight_modular_monolith`, `passenger_modular_monolith`, `booking_persist_message`, and legacy MongoDB read databases (`flight_read`, `passenger_read`, `booking_read`, `booking_modular_monolith_read`). Revoke application credentials and decommission the databases only after the organization's retention window expires.
 5. **Final source-tree retirement of `src/Api`:**
@@ -257,11 +258,13 @@ bash scripts/validate-cutover-rollback.sh
 
 ### Post-Cutover Full-Microservices E2E (No Monolith Running)
 
-Starts `gateway`, `identity`, `flight`, `passenger`, and `booking` without the monolith and verifies OIDC token issuance, user registration (`Identity -> RabbitMQ -> Passenger`), and flight booking (`Booking -> gRPC Flight/Passenger -> ESDB -> Mongo`):
+Starts `gateway`, `identity`, `flight`, `passenger`, and `booking` without the monolith via `deployments/docker-compose/docker-compose.e2e.yaml` and verifies OIDC token issuance, user registration (`Identity -> RabbitMQ -> Passenger`), and flight booking (`Booking -> gRPC Flight/Passenger -> ESDB -> Mongo`):
 
 ```bash
 bash scripts/run-cross-service-e2e.sh
 ```
+
+> Note: `docker-compose.e2e.yaml` exercises cross-service flows without the monolith; `Gateway:MonolithDecommissioned=true` (fallback route removal returning `404`) is validated by `GatewayCutoverDecommissionTests` and by running `deployments/docker-compose/docker-compose.microservices.yaml` below.
 
 ### Local Post-Cutover Microservices Stack (Monolith Removed)
 
