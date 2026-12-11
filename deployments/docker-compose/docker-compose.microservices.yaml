@@ -90,7 +90,7 @@ services:
       <<: *common-env
       PostgresOptions__ConnectionStrings__Identity: Host=postgres;Port=5432;Database=identity_service;Username=identity_service_user;Password=identity_service_pass
       AuthOptions__IssuerUri: http://localhost:${GATEWAY_PORT:-5100}
-      AuthOptions__SeedDemoUsers: "${IDENTITY_SEED_DEMO_USERS:-true}"
+      AuthOptions__SeedDemoUsers: "${IDENTITY_SERVICE_SEED_DEMO_USERS:-false}"
       AuthOptions__SigningKeyPath: /identity-keys/tempkey.jwk
       AuthOptions__DataProtectionKeysPath: /identity-keys/DataProtection-Keys
       AuthOptions__DataProtectionApplicationName: "${IDENTITY_DATA_PROTECTION_APPLICATION_NAME:-booking-identity}"
@@ -213,9 +213,17 @@ networks:
   booking:
     driver: bridge
 
+# Default volumes are for fresh local-dev verification. When transitioning an existing
+# coexistence Compose deployment at Wave 5, set external volume names or use an override
+# file mounting the existing coexistence volumes so migrated stores and identity keys persist.
 volumes:
   postgres-data:
+    name: ${POSTGRES_DATA_VOLUME:-booking_microservices_postgres_data}
   mongo-data:
+    name: ${MONGO_DATA_VOLUME:-booking_microservices_mongo_data}
   rabbitmq-data:
+    name: ${RABBITMQ_DATA_VOLUME:-booking_microservices_rabbitmq_data}
   eventstore-data:
+    name: ${EVENTSTORE_DATA_VOLUME:-booking_microservices_eventstore_data}
   identity-keys:
+    name: ${IDENTITY_KEYS_VOLUME:-booking_microservices_identity_keys}
