@@ -5,6 +5,8 @@ using BuildingBlocks.OpenTelemetryCollector;
 using BuildingBlocks.Web;
 using Gateway.Middleware;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Primitives;
+using Yarp.ReverseProxy.Configuration;
 
 namespace Gateway.Extensions;
 
@@ -27,6 +29,27 @@ public static class GatewayExtensions
         // Routes and clusters are config-driven and reloaded on change, so repointing a path prefix
         // from the monolith to an extracted service is a configuration-only change.
         builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection(ReverseProxySection));
+
+        if (gatewayOptions.MonolithDecommissioned)
+        {
+            var existingDescriptor = builder.Services.LastOrDefault(d => d.ServiceType == typeof(IProxyConfigProvider));
+            if (existingDescriptor is not null)
+            {
+                builder.Services.Remove(existingDescriptor);
+                builder.Services.AddSingleton<IProxyConfigProvider>(sp =>
+                {
+                    var inner =
+                        existingDescriptor.ImplementationInstance as IProxyConfigProvider
+                        ?? (
+                            existingDescriptor.ImplementationFactory is not null
+                                ? (IProxyConfigProvider)existingDescriptor.ImplementationFactory(sp)
+                                : (IProxyConfigProvider)
+                                    ActivatorUtilities.CreateInstance(sp, existingDescriptor.ImplementationType!)
+                        );
+                    return new MonolithDecommissionedProxyConfigProvider(inner);
+                });
+            }
+        }
 
         return builder;
     }
@@ -128,5 +151,36 @@ public static class GatewayExtensions
         return subject is not null
             ? $"sub:{subject}"
             : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+    }
+
+    private sealed class MonolithDecommissionedProxyConfigProvider(IProxyConfigProvider inner) : IProxyConfigProvider
+    {
+        private const string MonolithClusterId = "monolith";
+
+        public IProxyConfig GetConfig()
+        {
+            var config = inner.GetConfig();
+            var routes = config
+                .Routes.Where(r => !string.Equals(r.ClusterId, MonolithClusterId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var clusters = config
+                .Clusters.Where(c => !string.Equals(c.ClusterId, MonolithClusterId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            return new FilteredProxyConfig(routes, clusters, config.ChangeToken);
+        }
+
+        private sealed class FilteredProxyConfig(
+            IReadOnlyList<RouteConfig> routes,
+            IReadOnlyList<ClusterConfig> clusters,
+            IChangeToken changeToken
+        ) : IProxyConfig
+        {
+            public IReadOnlyList<RouteConfig> Routes { get; } = routes;
+
+            public IReadOnlyList<ClusterConfig> Clusters { get; } = clusters;
+
+            public IChangeToken ChangeToken { get; } = changeToken;
+        }
     }
 }

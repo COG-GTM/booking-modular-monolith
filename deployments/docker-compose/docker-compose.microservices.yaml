@@ -1,0 +1,221 @@
+# Post-cutover microservices deployment (AB-505).
+# All public routes are served through the YARP gateway by the four standalone
+# service hosts. The legacy monolith host (src/Api) is removed.
+name: booking-microservices
+
+x-common-env: &common-env
+  Jwt__Authority: http://localhost:${GATEWAY_PORT:-5100}
+  Jwt__MetadataAddress: http://identity:8080/.well-known/openid-configuration
+  MassTransitOptions__Transport: RabbitMq
+  ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672/
+  RabbitMqOptions__HostName: rabbitmq
+  ObservabilityOptions__UseOTLPExporter: "${USE_OTLP_EXPORTER:-false}"
+  ObservabilityOptions__UseAspireOTLPExporter: "false"
+
+x-http-health: &http-health
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_prepared_transactions=10"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+      - ../configs/postgres/init-booking-host.sql:/docker-entrypoint-initdb.d/02-init-booking-host.sql:ro
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    networks:
+      - booking
+
+  mongo:
+    image: ${MONGO_IMAGE:-mongo:7}
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+    networks:
+      - booking
+
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE:-rabbitmq:3.13-management}
+    hostname: rabbitmq
+    restart: unless-stopped
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      <<: *http-health
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+    networks:
+      - booking
+
+  eventstore:
+    image: ${EVENTSTORE_IMAGE:-eventstore/eventstore:latest}
+    restart: unless-stopped
+    environment:
+      EVENTSTORE_CLUSTER_SIZE: 1
+      EVENTSTORE_RUN_PROJECTIONS: All
+      EVENTSTORE_START_STANDARD_PROJECTIONS: "True"
+      EVENTSTORE_INSECURE: "true"
+    volumes:
+      - eventstore-data:/var/lib/eventstore
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/2113 && printf \"GET /health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 2* ]]'"]
+    networks:
+      - booking
+
+  identity:
+    build:
+      context: ../..
+      dockerfile: src/Modules/Identity/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - identity-keys:/identity-keys
+    environment:
+      <<: *common-env
+      PostgresOptions__ConnectionStrings__Identity: Host=postgres;Port=5432;Database=identity_service;Username=identity_service_user;Password=identity_service_pass
+      AuthOptions__IssuerUri: http://localhost:${GATEWAY_PORT:-5100}
+      AuthOptions__SeedDemoUsers: "${IDENTITY_SEED_DEMO_USERS:-true}"
+      AuthOptions__SigningKeyPath: /identity-keys/tempkey.jwk
+      AuthOptions__DataProtectionKeysPath: /identity-keys/DataProtection-Keys
+      AuthOptions__DataProtectionApplicationName: "${IDENTITY_DATA_PROTECTION_APPLICATION_NAME:-booking-identity}"
+      Modules__Identity__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+    networks:
+      - booking
+
+  flight:
+    build:
+      context: ../..
+      dockerfile: src/Modules/Flight/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      PostgresOptions__ConnectionStrings__Flight: Host=postgres;Port=5432;Database=flight_service;Username=flight_service_user;Password=flight_service_pass
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      Modules__Flight__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5202 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+    networks:
+      - booking
+
+  passenger:
+    build:
+      context: ../..
+      dockerfile: src/Modules/Passenger/Host/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      PostgresOptions__ConnectionStrings__Passenger: Host=postgres;Port=5432;Database=passenger_service;Username=passenger_service_user;Password=passenger_service_pass
+      MongoOptions__ConnectionString: mongodb://mongo:27017
+      Modules__Passenger__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5200 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+    networks:
+      - booking
+
+  booking:
+    build:
+      context: ../..
+      dockerfile: src/Modules/Booking/Host/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      ConnectionStrings__booking-persist-message: Host=postgres;Port=5432;Database=booking_host_outbox;Username=booking_host_user;Password=booking_host_pass
+      ConnectionStrings__mongo: mongodb://mongo:27017
+      EventStoreOptions__ConnectionString: esdb://eventstore:2113?tls=false
+      Grpc__FlightAddress: http://flight:5203
+      Grpc__PassengerAddress: http://passenger:5201
+      Modules__Booking__BackgroundProcessingEnabled: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eventstore:
+        condition: service_healthy
+      flight:
+        condition: service_healthy
+      passenger:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+    networks:
+      - booking
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: src/Gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      ASPNETCORE_ENVIRONMENT: microservices
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-5100}:80"
+    depends_on:
+      identity:
+        condition: service_healthy
+      flight:
+        condition: service_healthy
+      passenger:
+        condition: service_healthy
+      booking:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-health
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf \"GET /gateway/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 200* ]]'"]
+    networks:
+      - booking
+
+networks:
+  booking:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  mongo-data:
+  rabbitmq-data:
+  eventstore-data:
+  identity-keys:

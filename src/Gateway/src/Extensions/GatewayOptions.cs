@@ -7,6 +7,9 @@ public sealed class GatewayOptions
     public GatewayCorsOptions Cors { get; set; } = new();
 
     public GatewayRateLimitingOptions RateLimiting { get; set; } = new();
+
+    // When true, routes targeting the legacy "monolith" cluster and the cluster itself are dropped.
+    public bool MonolithDecommissioned { get; set; }
 }
 
 public sealed class GatewayCorsOptions
