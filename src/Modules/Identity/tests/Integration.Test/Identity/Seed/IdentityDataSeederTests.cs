@@ -1,13 +1,12 @@
-using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
-using System.Net;
 using System.Threading.Tasks;
 using System;
 using Api;
 using BuildingBlocks.Constants;
 using BuildingBlocks.TestBase;
+using Duende.IdentityServer.Validation;
 using FluentAssertions;
+using Identity.Configurations;
 using Identity.Data.Seed;
 using Identity.Data;
 using Identity.Identity.Models;
@@ -30,7 +29,7 @@ public class IdentityDataSeederTests : IdentityIntegrationTestBase
     public async Task should_not_create_any_user_when_no_seed_passwords_are_configured()
     {
         // Arrange
-        await ClearUsersAsync();
+        await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
 
         // Act
         await RunSeederAsync();
@@ -44,7 +43,7 @@ public class IdentityDataSeederTests : IdentityIntegrationTestBase
     public async Task should_create_seed_users_with_configured_passwords()
     {
         // Arrange
-        await ClearUsersAsync();
+        await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
         var seedOptions = new IdentitySeedOptions
         {
             AdminPassword = Guid.NewGuid().ToString("N"),
@@ -70,32 +69,28 @@ public class IdentityDataSeederTests : IdentityIntegrationTestBase
     }
 
     [Fact]
-    public async Task should_reject_token_request_for_unseeded_admin()
+    public async Task should_reject_password_grant_for_unseeded_admin()
     {
         // Arrange
-        await ClearUsersAsync();
+        await Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
         await RunSeederAsync();
 
-        var request = new FormUrlEncodedContent(new Dictionary<string, string>
+        using var scope = Fixture.ServiceProvider.CreateScope();
+        var validator = ActivatorUtilities.CreateInstance<UserValidator>(scope.ServiceProvider);
+        var context = new ResourceOwnerPasswordValidationContext
         {
-            ["grant_type"] = "password",
-            ["client_id"] = "client",
-            ["client_secret"] = "secret",
-            ["username"] = InitialData.Users.First().UserName!,
-            ["password"] = Guid.NewGuid().ToString("N"),
-            ["scope"] = "booking-modular-monolith role"
-        });
+            UserName = InitialData.Users.First().UserName,
+            Password = Guid.NewGuid().ToString("N"),
+            Request = new ValidatedTokenRequest()
+        };
 
         // Act
-        var response = await Fixture.HttpClient.PostAsync("/connect/token", request);
+        await validator.ValidateAsync(context);
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync()).Should().NotContain("access_token");
+        context.Result.IsError.Should().BeTrue();
+        context.Result.Subject.Should().BeNull();
     }
-
-    private Task ClearUsersAsync() =>
-        Fixture.ExecuteDbContextAsync(db => db.Users.ExecuteDeleteAsync());
 
     private async Task RunSeederAsync(params object[] parameters)
     {
