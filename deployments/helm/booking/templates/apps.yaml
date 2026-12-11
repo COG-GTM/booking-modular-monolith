@@ -10,6 +10,7 @@
 {{- end -}}
 {{- range $name, $host := $hosts }}
 {{- $app := index $.Values.services $name }}
+{{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) (default dict $app.resources) }}
 {{- $identity := eq $name "identity-service" }}
 {{- $sharedIdentityKeys := and $.Values.identity.existingKeysClaim $.Values.identity.signingKeySecret (not $.Values.identity.seedDemoUsers) }}
 {{- $single := or $app.backgroundProcessingEnabled (and $identity (not $sharedIdentityKeys)) }}
@@ -109,7 +110,7 @@ spec:
                   sleep 2
                 done
               done
-          resources: {{- toYaml (default $.Values.resourceDefaults $app.resources) | nindent 12 }}
+          resources: {{- toYaml $resources | nindent 12 }}
       {{- end }}
       containers:
         - name: {{ $name }}
@@ -143,7 +144,7 @@ spec:
             failureThreshold: 60
           readinessProbe: {{- include "booking.httpProbe" $host.ready | nindent 12 }}
           livenessProbe: {{- include "booking.httpProbe" $host.live | nindent 12 }}
-          resources: {{- toYaml (default $.Values.resourceDefaults $app.resources) | nindent 12 }}
+          resources: {{- toYaml $resources | nindent 12 }}
           {{- if $identity }}
           volumeMounts:
             - name: identity-keys
