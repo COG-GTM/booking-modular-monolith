@@ -126,7 +126,7 @@ var rabbitmq = builder
             e.IsExternal = true;
         }
     )
-    .WithDataVolume("rabbitmq-data")
+    .WithDataVolume(useMonolith ? "rabbitmq-data" : "booking-services-rabbitmq-data")
     // The data directory is keyed by node name; pin it so a recreated container reopens the same store.
     .WithEnvironment("RABBITMQ_NODENAME", "rabbit@localhost")
     .WithLifetime(ContainerLifetime.Persistent);
