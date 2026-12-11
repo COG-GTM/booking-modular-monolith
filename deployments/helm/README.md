@@ -78,6 +78,8 @@ Do not run this against a shared or production deployment.
   or additional proxy, verify discovery returns the public HTTPS URLs, configure trusted
   forwarding for that topology, and verify token issuance and validation before exposing it.
 - Requests, limits and optional CPU HPAs are configurable in [values.yaml](booking/values.yaml).
+  When overriding a service's resource request, also set the matching limit to at least that
+  request. Other resource defaults remain in place.
   HPA needs a metrics API (e.g. Metrics Server). The chart enforces one replica and a
   non-overlapping `Recreate` rollout while a module's background processing is on; its outbox
   has no row locking and Booking's EventStoreDB subscription is single-consumer. Do not switch on

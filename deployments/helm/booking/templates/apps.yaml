@@ -10,7 +10,13 @@
 {{- end -}}
 {{- range $name, $host := $hosts }}
 {{- $app := index $.Values.services $name }}
-{{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) (default dict $app.resources) }}
+{{- $resourceOverrides := default dict $app.resources }}
+{{- range $resource, $_ := $resourceOverrides.requests }}
+{{- if not (get (default dict $resourceOverrides.limits) $resource) }}
+{{- fail (printf "services.%s.resources.requests.%s requires a matching resources.limits.%s override" $name $resource $resource) }}
+{{- end }}
+{{- end }}
+{{- $resources := mergeOverwrite (deepCopy $.Values.resourceDefaults) $resourceOverrides }}
 {{- $overrides := default dict $app.env }}
 {{- $identity := eq $name "identity-service" }}
 {{- $workerKey := printf "Modules__%s__BackgroundProcessingEnabled" (default "" $host.module) }}
