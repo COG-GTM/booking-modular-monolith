@@ -32,7 +32,8 @@ helm upgrade --install booking-ingress traefik/traefik --version 43.2.0 \
 
 bash deployments/helm/create-local-secrets.sh "$context"
 helm upgrade --install booking deployments/helm/booking --kube-context "$context" \
-  -n booking-services --set identity.seedDemoUsers=true --wait --timeout 7m
+  -n booking-services --set identity.seedDemoUsers=true \
+  --set publicOrigin=http://localhost:15100 --wait --timeout 7m
 kubectl --context "$context" -n booking-services get deploy,statefulset,pods,svc,ingress,pvc
 ```
 
@@ -48,18 +49,21 @@ The first exposes the Ingress controller, not the gateway Service, so requests e
 the Ingress routing rule. EventStoreDB is forwarded to loopback only for the final smoke assertion.
 
 ```bash
-kubectl --context kind-booking -n traefik port-forward svc/booking-ingress-traefik 5100:80
+kubectl --context kind-booking -n traefik port-forward svc/booking-ingress-traefik 15100:80
 kubectl --context kind-booking -n booking-services port-forward svc/eventstore 12113:2113
 ```
 
 ```bash
 kubectl --context kind-booking -n booking-services exec deploy/gateway -- \
   getent hosts identity-service flight-service passenger-service booking-host
-curl --fail http://localhost:5100/gateway/health
-BOOKING_SMOKE_KUBE_CONTEXT=kind-booking bash scripts/smoke-compose-booking.sh
+curl --fail http://localhost:15100/gateway/health
+BOOKING_SMOKE_KUBE_CONTEXT=kind-booking BOOKING_SMOKE_GATEWAY_URL=http://localhost:15100 \
+  bash scripts/smoke-compose-booking.sh
 ```
 
-The smoke test checks OIDC discovery and token issuance, Passenger registration over RabbitMQ,
+The Kubernetes smoke test requires an explicit ingress origin matching `publicOrigin`. The
+example uses port 15100 to avoid the standalone Compose gateway on port 5100. It checks OIDC
+discovery and token issuance, Passenger registration over RabbitMQ,
 Flight access, Booking creation over internal Flight and Passenger gRPC, the Mongo projection
 and the EventStoreDB event. It requires demo seeding and consumes a seat on the seeded flight.
 Do not run this against a shared or production deployment.

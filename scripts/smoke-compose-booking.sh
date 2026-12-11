@@ -8,6 +8,8 @@ compose=(docker compose -p "$project_name" -f deployments/docker-compose/docker-
 gateway=http://localhost:5100
 eventstore=http://localhost:2113
 if [[ -n ${BOOKING_SMOKE_KUBE_CONTEXT:-} ]]; then
+  : "${BOOKING_SMOKE_GATEWAY_URL:?Set BOOKING_SMOKE_GATEWAY_URL to the Kubernetes ingress origin}"
+  gateway=${BOOKING_SMOKE_GATEWAY_URL%/}
   kube=(kubectl --context "$BOOKING_SMOKE_KUBE_CONTEXT" -n booking-services)
   eventstore=http://localhost:12113
 fi
