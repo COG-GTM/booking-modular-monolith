@@ -1,43 +1,46 @@
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
-from xml.etree import ElementTree
 
 
-VERSION_FILES = {
+VERSION_PROJECTS = {
     "messages": "src/Contracts/Booking.Contracts.Messages/Booking.Contracts.Messages.csproj",
     "grpc": "src/Contracts/Grpc/Booking.Grpc.Contracts.csproj",
-    "building-blocks": "src/BuildingBlocks/Directory.Build.props",
+    "building-blocks": "src/BuildingBlocks/Core/BuildingBlocks.Core.csproj",
 }
 
 
-def read_version(xml):
-    project = ElementTree.fromstring(xml)
-    version = project.findtext("./PropertyGroup/Version")
+def evaluate_version(project, property_name):
+    if not project.is_file():
+        return None
+    version = subprocess.check_output(
+        ["dotnet", "msbuild", project.name, "-nologo", "-p:Configuration=Release", f"-getProperty:{property_name}"],
+        cwd=project.parent, text=True,
+    ).strip()
     if not version:
-        version = project.findtext("./PropertyGroup/VersionPrefix")
-        suffix = project.findtext("./PropertyGroup/VersionSuffix")
-        if version and suffix:
-            version = f"{version}-{suffix}"
-    if not version:
-        raise ValueError("Expected explicit NuGet package version.")
+        raise ValueError(f"No {property_name} evaluated for {project}.")
     return version
 
 
 def changed_groups(base, root):
-    subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], cwd=root, check=True)
-    prior_files = subprocess.check_output(
-        ["git", "ls-tree", "-r", "--name-only", base, "--", *VERSION_FILES.values()],
-        cwd=root, text=True,
-    ).splitlines()
     selected = {}
     current_versions = {}
-    for group, path in VERSION_FILES.items():
-        current = read_version((root / path).read_bytes())
-        current_versions[group] = current
-        prior = read_version(subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=root)) if path in prior_files else None
-        if current != prior:
-            selected[group] = current
+    with tempfile.TemporaryDirectory() as archived, tempfile.TemporaryFile() as archive:
+        subprocess.run(["git", "archive", "--format=tar", base], cwd=root, stdout=archive, check=True)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as tree:
+            tree.extractall(archived, filter="data")
+        for group, path in VERSION_PROJECTS.items():
+            property_name = "Version" if group == "messages" else "PackageVersion"
+            current = evaluate_version(root / path, property_name)
+            if current is None:
+                raise FileNotFoundError(root / path)
+            current_versions[group] = current
+            prior = evaluate_version(Path(archived) / path, property_name)
+            if current != prior:
+                selected[group] = current
     if "building-blocks" in selected and "messages" not in selected:
         yield "messages-dependency", current_versions["messages"]
     yield from selected.items()
