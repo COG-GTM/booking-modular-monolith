@@ -77,11 +77,14 @@ Do not run this against a shared or production deployment.
   HPA needs a metrics API (e.g. Metrics Server). The chart enforces one replica and a
   non-overlapping `Recreate` rollout while a module's background processing is on; its outbox
   has no row locking and Booking's EventStoreDB subscription is single-consumer. Do not switch on
-  the same workers in both a standalone host and the monolith. A host can use HPA after turning
-  off its background work; Identity also requires a precreated ReadWriteMany claim with the
-  shared Data Protection and Duende automatic signing keys, a shared signing-key Secret, and
-  demo seeding off. Initialize
-  databases and read models with one replica before scaling.
+  the same workers in both a standalone host and the monolith. Before disabling
+  `backgroundProcessingEnabled` to scale a host, assign exactly one other owner for that
+  module's background work. Without an owner, outbox delivery, consumers and projections stall.
+  The monolith can remain the owner while it owns the module's traffic and state; once using
+  standalone databases, a separate worker deployment must use the same module stores and broker
+  as the scaled hosts. Identity also requires a precreated ReadWriteMany claim with the shared
+  Data Protection and Duende automatic signing keys, a shared signing-key Secret, and demo
+  seeding off. Initialize databases and read models with one replica before scaling.
 - The local bootstrap creates unique passwords outside Helm values and does not rotate them.
   PostgreSQL initializes `identity_service`, `flight_service`, `passenger_service`, and
   `booking_host_outbox` with distinct owners on first use. Never pair the script with preexisting
