@@ -94,6 +94,7 @@ spec:
   {{- if $single }}
   strategy:
     type: Recreate
+    rollingUpdate: null
   {{- end }}
   selector:
     matchLabels: {{- $selector | nindent 6 }}
