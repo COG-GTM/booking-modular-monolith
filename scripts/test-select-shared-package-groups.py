@@ -88,6 +88,25 @@ class PackagePipelineTests(unittest.TestCase):
             ["messages-dependency 1.0.0", "grpc 1.1.0", "building-blocks 1.0.0-preview.2"],
         )
 
+    def test_selector_uses_release_package_versions_except_for_pinned_messages(self):
+        self.install_scripts()
+        for group in selector["VERSION_PROJECTS"]:
+            self.write_version(group, "<Version>1.0.0</Version><PackageVersion>1.0.0</PackageVersion>")
+        baseline = self.commit_versions()
+
+        self.write_version("messages", "<Version>1.1.0</Version><PackageVersion>1.0.0</PackageVersion>")
+        self.write_version(
+            "grpc",
+            "<Version>1.0.0</Version><PackageVersion>1.0.0</PackageVersion>"
+            """<PackageVersion Condition="'$(Configuration)' == 'Release'">1.2.0</PackageVersion>""",
+        )
+        self.write_version("building-blocks", "<Version>1.3.0</Version><PackageVersion>1.0.0</PackageVersion>")
+
+        self.assertEqual(
+            self.run_command("python3", "scripts/select-shared-package-groups.py", baseline).splitlines(),
+            ["messages 1.1.0", "grpc 1.2.0"],
+        )
+
     def test_pack_stages_changed_packages_and_message_dependency(self):
         scripts = self.install_scripts("pack-shared-packages.sh", "pack-building-blocks.sh")
         (scripts / "verify-contracts-package.sh").write_text("exit 0\n", encoding="utf-8")
