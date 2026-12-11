@@ -73,6 +73,10 @@ jobs:
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.pack.outputs.artifact-id != ''
     needs: pack
+    concurrency:
+      group: shared-packages-publish
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       packages: write
