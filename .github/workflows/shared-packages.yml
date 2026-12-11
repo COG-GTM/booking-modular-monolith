@@ -97,7 +97,7 @@ jobs:
             version="${package#dependencies/Booking.Contracts.Messages.}"
             version="${version%.nupkg}"
             if output="$(dotnet package download "Booking.Contracts.Messages@$version" \
-              --source "$source" --output "$RUNNER_TEMP/registry-dependencies" 2>&1)"; then
+              --prerelease --source "$source" --output "$RUNNER_TEMP/registry-dependencies" 2>&1)"; then
               cmp "$package" "$RUNNER_TEMP/registry-dependencies/booking.contracts.messages/${version,,}/booking.contracts.messages.${version,,}.nupkg"
               echo "Registry already contains the identical Booking.Contracts.Messages $version."
             elif grep -Fxq 'error: Unable to find a valid package version' <<< "$output"; then
