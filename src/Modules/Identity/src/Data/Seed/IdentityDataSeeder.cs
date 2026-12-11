@@ -8,29 +8,33 @@ using Identity.Identity.Constants;
 using Identity.Identity.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Identity.Data.Seed;
 
 using System.Linq;
 
-public class IdentityDataSeeder : IDataSeeder
+public class IdentityDataSeeder : IDataSeeder<IdentityContext>
 {
     private readonly UserManager<User> _userManager;
     private readonly RoleManager<Role> _roleManager;
-    private readonly IEventDispatcher _eventDispatcher;
+    private readonly IEventDispatcher<IdentityRoot> _eventDispatcher;
     private readonly IdentityContext _identityContext;
+    private readonly bool _seedDemoUsers;
 
     public IdentityDataSeeder(
         UserManager<User> userManager,
         RoleManager<Role> roleManager,
-        IEventDispatcher eventDispatcher,
-        IdentityContext identityContext
+        IEventDispatcher<IdentityRoot> eventDispatcher,
+        IdentityContext identityContext,
+        IConfiguration configuration
     )
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _eventDispatcher = eventDispatcher;
         _identityContext = identityContext;
+        _seedDemoUsers = configuration.GetValue("AuthOptions:SeedDemoUsers", true);
     }
 
     public async Task SeedAllAsync()
@@ -40,7 +44,10 @@ public class IdentityDataSeeder : IDataSeeder
         if (!pendingMigrations.Any())
         {
             await SeedRoles();
-            await SeedUsers();
+            if (_seedDemoUsers)
+            {
+                await SeedUsers();
+            }
         }
     }
 
@@ -75,10 +82,10 @@ public class IdentityDataSeeder : IDataSeeder
                     await _eventDispatcher.SendAsync(
                         new UserCreated(
                             InitialData.Users.First().Id,
-                            InitialData.Users.First().FirstName +
-                            " " +
-                            InitialData.Users.First().LastName,
-                            InitialData.Users.First().PassPortNumber));
+                            InitialData.Users.First().FirstName + " " + InitialData.Users.First().LastName,
+                            InitialData.Users.First().PassPortNumber
+                        )
+                    );
                 }
             }
 
@@ -93,10 +100,10 @@ public class IdentityDataSeeder : IDataSeeder
                     await _eventDispatcher.SendAsync(
                         new UserCreated(
                             InitialData.Users.Last().Id,
-                            InitialData.Users.Last().FirstName +
-                            " " +
-                            InitialData.Users.Last().LastName,
-                            InitialData.Users.Last().PassPortNumber));
+                            InitialData.Users.Last().FirstName + " " + InitialData.Users.Last().LastName,
+                            InitialData.Users.Last().PassPortNumber
+                        )
+                    );
                 }
             }
         }

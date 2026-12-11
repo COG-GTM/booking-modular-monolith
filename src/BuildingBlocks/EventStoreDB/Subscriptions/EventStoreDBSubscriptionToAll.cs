@@ -124,7 +124,7 @@ public class EventStoreDBSubscriptionToAll
             reason
         );
 
-        if (exception is RpcException { StatusCode: StatusCode.Cancelled })
+        if (cancellationToken.IsCancellationRequested || exception is RpcException { StatusCode: StatusCode.Cancelled })
             return;
 
         Resubscribe();
@@ -134,7 +134,7 @@ public class EventStoreDBSubscriptionToAll
     {
         // You may consider adding a max resubscribe count if you want to fail process
         // instead of retrying until database is up
-        while (true)
+        while (!cancellationToken.IsCancellationRequested)
         {
             var resubscribed = false;
             try
@@ -162,7 +162,7 @@ public class EventStoreDBSubscriptionToAll
                 Monitor.Exit(resubscribeLock);
             }
 
-            if (resubscribed)
+            if (resubscribed || cancellationToken.IsCancellationRequested)
                 break;
 
             // Sleep between reconnections to not flood the database or not kill the CPU with infinite loop

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Humanizer.Core" Version="3.0.1" />
+    <PackageReference Include="MassTransit" Version="8.5.8" />
+    <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Web/BuildingBlocks.Web.csproj" />
+    <ProjectReference Include="../Exception/BuildingBlocks.Exception.csproj" />
+  </ItemGroup>
+</Project>

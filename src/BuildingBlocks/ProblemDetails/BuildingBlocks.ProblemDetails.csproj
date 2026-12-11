@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Exception/BuildingBlocks.Exception.csproj" />
+  </ItemGroup>
+</Project>

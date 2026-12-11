@@ -1,0 +1,80 @@
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Public origin without a trailing slash; use the exact origin clients will access.
+publicOrigin: http://localhost:5100
+ingress:
+  enabled: true
+  className: traefik
+  host: localhost
+  annotations: {}
+  tlsSecret: ""
+
+# Disable local infrastructure when providing endpoints and credentials through the app Secrets.
+local:
+  enabled: true
+  storageClassName: ""
+  postgres:
+    image: mirror.gcr.io/library/postgres:16
+    existingSecret: booking-postgres-runtime
+    storage: 2Gi
+  rabbitmq:
+    image: mirror.gcr.io/library/rabbitmq:4.0-management
+    existingSecret: booking-rabbitmq-runtime
+    storage: 1Gi
+  mongo:
+    image: mirror.gcr.io/library/mongo:8.0
+    storage: 2Gi
+  eventstore:
+    image: mirror.gcr.io/eventstore/eventstore:latest@sha256:6736ea443d7257452da2f7c3cf859a217289fb0c020350b022cce8563470513d
+    storage: 2Gi
+
+identity:
+  seedDemoUsers: false
+  signingKeySecret: "" # Existing Secret containing tempkey.jwk; required with local.enabled=false.
+  existingKeysClaim: "" # Claim containing DataProtection-Keys/ and AutomaticSigningKeys/.
+  keyStorageClassName: ""
+  keyStorage: 64Mi
+  dataProtectionApplicationName: ""
+
+resourceDefaults:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+# Optional env maps override non-sensitive defaults. Use backgroundProcessingEnabled
+# and the identity values for worker, key mount, and demo seeding settings.
+# The referenced Secrets supply connection strings and other credentials through envFrom.
+services:
+  gateway:
+    image: booking-gateway:local
+    existingSecret: ""
+    replicas: 1
+    autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilization: 70 }
+  identity-service:
+    image: booking-identity:local
+    existingSecret: booking-identity-runtime
+    backgroundProcessingEnabled: true
+    replicas: 1
+    autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilization: 70 }
+  flight-service:
+    image: booking-flight:local
+    existingSecret: booking-flight-runtime
+    backgroundProcessingEnabled: true
+    replicas: 1
+    autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilization: 70 }
+  passenger-service:
+    image: booking-passenger:local
+    existingSecret: booking-passenger-runtime
+    backgroundProcessingEnabled: true
+    replicas: 1
+    autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilization: 70 }
+  booking-host:
+    image: booking-booking:local
+    existingSecret: booking-booking-runtime
+    backgroundProcessingEnabled: true
+    replicas: 1
+    autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilization: 70 }

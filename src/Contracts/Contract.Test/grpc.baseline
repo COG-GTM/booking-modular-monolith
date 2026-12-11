@@ -1,0 +1,70 @@
+service flight.FlightGrpcService
+rpc flight.FlightGrpcService.GetById flight.GetByIdRequest flight.GetFlightByIdResult False False
+rpc flight.FlightGrpcService.GetAvailableSeats flight.GetAvailableSeatsRequest flight.GetAvailableSeatsResult False False
+rpc flight.FlightGrpcService.ReserveSeat flight.ReserveSeatRequest flight.ReserveSeatResult False False
+message flight.GetByIdRequest
+field flight.GetByIdRequest.Id 1 String Optional - -
+message flight.GetFlightByIdResult
+field flight.GetFlightByIdResult.FlightDto 1 Message Optional .flight.FlightResponse -
+message flight.GetAvailableSeatsResult
+field flight.GetAvailableSeatsResult.SeatDtos 1 Message Repeated .flight.SeatDtoResponse -
+message flight.ReserveSeatResult
+field flight.ReserveSeatResult.Id 1 String Optional - -
+message flight.FlightResponse
+field flight.FlightResponse.Id 1 String Optional - -
+field flight.FlightResponse.FlightNumber 2 String Optional - -
+field flight.FlightResponse.AircraftId 3 String Optional - -
+field flight.FlightResponse.DepartureAirportId 4 String Optional - -
+field flight.FlightResponse.DepartureDate 5 Message Optional .google.protobuf.Timestamp -
+field flight.FlightResponse.ArriveDate 6 Message Optional .google.protobuf.Timestamp -
+field flight.FlightResponse.ArriveAirportId 7 String Optional - -
+field flight.FlightResponse.DurationMinutes 8 Double Optional - -
+field flight.FlightResponse.FlightDate 9 Message Optional .google.protobuf.Timestamp -
+field flight.FlightResponse.Status 10 Enum Optional .flight.FlightStatus -
+field flight.FlightResponse.Price 11 Double Optional - -
+field flight.FlightResponse.FlightId 12 String Optional - -
+message flight.GetAvailableSeatsRequest
+field flight.GetAvailableSeatsRequest.FlightId 1 String Optional - -
+message flight.SeatDtoResponse
+field flight.SeatDtoResponse.Id 1 String Optional - -
+field flight.SeatDtoResponse.SeatNumber 2 String Optional - -
+field flight.SeatDtoResponse.Type 3 Enum Optional .flight.SeatType -
+field flight.SeatDtoResponse.Class 4 Enum Optional .flight.SeatClass -
+field flight.SeatDtoResponse.FlightId 5 String Optional - -
+message flight.ReserveSeatRequest
+field flight.ReserveSeatRequest.FlightId 1 String Optional - -
+field flight.ReserveSeatRequest.SeatNumber 2 String Optional - -
+enum flight.FlightStatus
+enum-value flight.FlightStatus.FLIGHT_STATUS_UNKNOWN 0
+enum-value flight.FlightStatus.FLIGHT_STATUS_FLYING 1
+enum-value flight.FlightStatus.FLIGHT_STATUS_DELAY 2
+enum-value flight.FlightStatus.FLIGHT_STATUS_CANCELED 3
+enum-value flight.FlightStatus.FLIGHT_STATUS_COMPLETED 4
+enum flight.SeatType
+enum-value flight.SeatType.SEAT_TYPE_UNKNOWN 0
+enum-value flight.SeatType.SEAT_TYPE_WINDOW 1
+enum-value flight.SeatType.SEAT_TYPE_MIDDLE 2
+enum-value flight.SeatType.SEAT_TYPE_AISLE 3
+enum flight.SeatClass
+enum-value flight.SeatClass.SEAT_CLASS_UNKNOWN 0
+enum-value flight.SeatClass.SEAT_CLASS_FIRST_CLASS 1
+enum-value flight.SeatClass.SEAT_CLASS_BUSINESS 2
+enum-value flight.SeatClass.SEAT_CLASS_ECONOMY 3
+service passenger.PassengerGrpcService
+rpc passenger.PassengerGrpcService.GetById passenger.GetByIdRequest passenger.GetPassengerByIdResult False False
+message passenger.GetByIdRequest
+field passenger.GetByIdRequest.Id 1 String Optional - -
+message passenger.GetPassengerByIdResult
+field passenger.GetPassengerByIdResult.PassengerDto 1 Message Optional .passenger.PassengerResponse -
+message passenger.PassengerResponse
+field passenger.PassengerResponse.Id 1 String Optional - -
+field passenger.PassengerResponse.Name 2 String Optional - -
+field passenger.PassengerResponse.PassportNumber 3 String Optional - -
+field passenger.PassengerResponse.PassengerType 4 Enum Optional .passenger.PassengerType -
+field passenger.PassengerResponse.Age 5 Int32 Optional - -
+field passenger.PassengerResponse.Email 6 String Optional - -
+enum passenger.PassengerType
+enum-value passenger.PassengerType.PASSENGER_TYPE_UNKNOWN 0
+enum-value passenger.PassengerType.PASSENGER_TYPE_MALE 1
+enum-value passenger.PassengerType.PASSENGER_TYPE_FEMALE 2
+enum-value passenger.PassengerType.PASSENGER_TYPE_BABY 3

@@ -1,0 +1,91 @@
+services:
+  booking_modular_monolith:
+    environment:
+      Modules__Booking__BackgroundProcessingEnabled: "false"
+      Kestrel__Endpoints__GrpcLoopback__Url: http://0.0.0.0:3002
+    depends_on:
+      - postgres
+      - eventstore
+      - mongo
+
+  booking_gateway:
+    depends_on:
+      booking-host:
+        condition: service_started
+        required: false
+    environment:
+      ReverseProxy__Routes__booking-api__ClusterId: booking-host
+      ReverseProxy__Clusters__booking-host__Destinations__primary__Address: http://booking-host:8080
+
+  booking-host:
+    restart: unless-stopped
+    build:
+      context: ../../
+      dockerfile: src/Modules/Booking/Host/Dockerfile
+    environment:
+      ConnectionStrings__booking-persist-message: "Host=booking-postgres;Database=booking_host_outbox;Username=booking_host_user;Password=booking_host_pass"
+      ConnectionStrings__mongo: mongodb://mongo:27017
+      ConnectionStrings__rabbitmq: amqp://guest:guest@rabbitmq:5672
+      EventStoreOptions__ConnectionString: esdb://booking-eventstore:2113?tls=false
+      Grpc__FlightAddress: ${BOOKING_FLIGHT_GRPC_ADDRESS:-http://flight}
+      Grpc__PassengerAddress: ${BOOKING_PASSENGER_GRPC_ADDRESS:-http://passenger}
+      ObservabilityOptions__UseOTLPExporter: "true"
+      ObservabilityOptions__OTLPOptions__OTLPGrpcExporterEndpoint: http://otel-collector:4317
+      Services__flight__http__0: http://booking-modular-monolith:3002
+      Services__passenger__http__0: http://booking-modular-monolith:3002
+      Jwt__Authority: http://localhost:5100
+      Jwt__MetadataAddress: http://booking-modular-monolith/.well-known/openid-configuration
+    ports:
+      - "127.0.0.1:5106:8080"
+    depends_on:
+      booking_modular_monolith:
+        condition: service_started
+      booking-postgres:
+        condition: service_healthy
+        required: false
+      booking-eventstore:
+        condition: service_healthy
+        required: false
+      mongo:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == \"HTTP/1.1 200 \"* ]]'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [booking]
+
+  booking-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - booking-postgres-data:/var/lib/postgresql/data
+      - ../configs/postgres/init-booking-host.sql:/docker-entrypoint-initdb.d/01-booking-host.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d booking_host_outbox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [booking]
+
+  booking-eventstore:
+    image: eventstore/eventstore:latest
+    environment:
+      EVENTSTORE_CLUSTER_SIZE: 1
+      EVENTSTORE_INSECURE: "true"
+    volumes:
+      - booking-eventstore-data:/var/lib/eventstore
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/2113 && printf \"GET /health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && read -r status <&3 && [[ \"$$status\" == HTTP/1.1\\ 2* ]]'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [booking]
+
+volumes:
+  booking-postgres-data:
+  booking-eventstore-data:

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Ardalis.GuardClauses" Version="5.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EFCore/BuildingBlocks.EFCore.csproj" />
+    <ProjectReference Include="../MassTransit/BuildingBlocks.MassTransit.csproj" />
+    <ProjectReference Include="../Polly/BuildingBlocks.Polly.csproj" />
+  </ItemGroup>
+</Project>

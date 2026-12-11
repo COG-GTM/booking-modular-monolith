@@ -45,7 +45,7 @@
 
 - :sparkle: Using `Vertical Slice Architecture` for `architecture` level.
 - :sparkle: Using `Domain Driven Design (DDD)` to implement all `business logic`.
-- :sparkle: Using `InMemory Broker` on top of `Masstransit` for `Event Driven Architecture`.
+- :sparkle: Using `RabbitMQ` on top of `Masstransit` for `Event Driven Architecture` (`InMemory` transport available via `MassTransitOptions:Transport`).
 - :sparkle: Using `gRPC` for `internal communication`.
 - :sparkle: Using `CQRS` implementation with `MediatR` library.
 - :sparkle: Using `Postgres` for `write side` database.
@@ -128,6 +128,22 @@
 
 ![](./assets/booking-modular-monolith.png)
 
+### Microservices migration (AB-488)
+
+Clients should call the YARP [API gateway](src/Gateway) (`http://localhost:5100` in Docker Compose and Aspire), which validates JWTs at the edge ([ADR 0010](docs/adr/0010-yarp-api-gateway-single-ingress.md)). Docker Compose defaults to forwarding routes to the monolith; [Aspire](#aspire) defaults to the extracted hosts. Moving a module's routes to another host is a config-only change, e.g. `ReverseProxy__Routes__flight-api__ClusterId=flight-service` plus `ReverseProxy__Clusters__flight-service__Destinations__primary__Address=http://flight-service:5202`.
+
+The monolith remains the current deployment. See the [proposed target architecture and migration diagrams](docs/architecture/target-architecture.md), [target-state diagram (SVG)](assets/booking-microservices-target.svg), and [architecture decision records](docs/adr/README.md) for the phased extraction of Identity, Flight, Passenger and Booking.
+
+See [Shared BuildingBlocks packages](docs/building-blocks.md) to select and pack the shared libraries for a service.
+
+#### Service and package pipelines
+
+Booking, Flight, Gateway, Identity, and Passenger have separate GitHub Actions workflows. A change within one service runs only that service's pipeline; shared build inputs trigger the affected service workflows. The monolith and cross-service CI runs separately on pull requests to `main` and pushes to `main`, subject to its path filters.
+
+Pull requests to `main` or `devin/ab-488-v4` build, test, and build a container without publishing. Pushes to those branches publish the affected images to `ghcr.io/cog-gtm/booking-modular-monolith/<service>:sha-<full-commit-sha>` after tests pass. Use the published digest or commit tag to select an image. The workflows do not deploy to an environment.
+
+The [shared package workflow](.github/workflows/shared-packages.yml) verifies the checked-in `Booking.Contracts.Messages` artifact and packs the gRPC contracts (including the proto sources) and focused BuildingBlocks packages. To publish a new version, update the message or gRPC project's `Version`, or the shared BuildingBlocks `VersionPrefix` / `VersionSuffix`. For messages, also repack into `nuget-feed/` and update the exact consumer pins. Pull requests and pushes to `devin/ab-488-v4` verify and pack without publishing. Only pushes to `main` publish groups whose versions changed. A BuildingBlocks release also ensures its pinned messages version is present. The feed is `https://nuget.pkg.github.com/cog-gtm/index.json`; published versions are left unchanged with a warning, so use a new version for changed contents. Existing monolith restores still use the repository-local feed.
+
 
 ## Structure of Project
 
@@ -169,7 +185,7 @@ dotnet tool restore
 
 ### Husky
 Here we use `husky` to handel some pre commit rules and we used `conventional commits` rules and `formatting` as pre commit rules, here in [package.json](./package.json). of course, we can add more rules for pre commit in future. (find more about husky in the [documentation](https://typicode.github.io/husky/get-started.html))
-We need to install `husky` package for `manage` `pre commits hooks` and also I add two packages `@commitlint/cli` and `@commitlint/config-conventional` for handling conventional commits rules in [package.json](.././package.json).
+We need to install `husky` package for `manage` `pre commits hooks` and also I add two packages `@commitlint/cli` and `@commitlint/config-conventional` for handling conventional commits rules in [package.json](package.json).
 Run the command bellow in the root of project to install all npm dependencies related to husky:
 
 ```bash
@@ -212,7 +228,22 @@ To run the application using the `Aspire App Host`, execute the following comman
 aspire run
 ```
 
-> Note:The `Aspire dashboard` will be available at `http://localhost:18888`
+The [Aspire dashboard](http://localhost:18888) shows the gateway and the four service hosts.
+Use the gateway at `http://localhost:5100` for OIDC and module REST calls. Each service
+uses its own database and only the backing resources it needs. Booking calls Flight and
+Passenger over Aspire-discovered gRPC endpoints. The services export OpenTelemetry data
+to both the dashboard and the local collector.
+
+To run the original monolith behind the gateway instead, stop the split topology and run:
+
+```bash
+Topology__UseMonolith=true aspire run
+```
+
+The two Aspire modes are mutually exclusive: only the selected hosts run background
+workers and consumers. The split mode uses separate service databases; switching mode is
+not a live data or identity migration. The standalone API and Docker Compose commands
+below are unchanged. Local HTTP, gRPC and demo credentials are for development only.
 
 > ### Docker Compose
 
@@ -221,6 +252,59 @@ To run this app in `Docker`, use the [docker-compose.yaml](./deployments/docker-
 ```bash
 docker-compose -f ./deployments/docker-compose/docker-compose.yaml up -d
 ```
+
+#### Standalone services
+
+To run YARP and the standalone Identity, Flight, Passenger and Booking hosts instead of the monolith:
+
+```bash
+docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml \
+  -f deployments/docker-compose/docker-compose.services.yaml up --build --wait
+bash scripts/smoke-compose-booking.sh
+```
+
+Use `http://localhost:5100` for OIDC discovery, tokens and module APIs. The gateway serves
+`/gateway/health` and routes `/health/ready` to Booking's readiness check, which includes
+Flight and Passenger gRPC. There is no standalone landing page at `/`.
+The examples in [booking.rest](booking.rest) default to the monolith at `https://localhost:3000`.
+In standalone Compose, port 3000 serves Grafana instead; set `@booking-modular-monolith-api`
+to `http://localhost:5100` before running those requests.
+Each host also has a
+loopback-only HTTP port for diagnostics: Passenger 5200, Flight 5202, Identity 5204 and Booking 5205.
+Booking calls Flight and Passenger on their Compose-internal gRPC ports, 5203 and 5201, respectively.
+The smoke script requires `curl`, `jq`, the default seeded Identity demo account and a seat on the
+seeded flight. Each successful run consumes one seat.
+
+Build any image independently by appending `build <service>` to the same two-file Compose command.
+The service names are `booking_gateway`, `identity-service`, `flight-service`, `passenger-service`
+and `booking-host`. If Docker Hub rate-limits pulls, the overlay accepts `POSTGRES_IMAGE`,
+`MONGO_IMAGE`, `RABBITMQ_IMAGE`, `REDIS_IMAGE` and `EVENTSTORE_IMAGE` overrides.
+cAdvisor is optional in the standalone project because it requires `/dev/kmsg`. To enable it
+on a supported host, add `--profile cadvisor` before `up`. Set `CADVISOR_HOST_PORT` if its
+default port (8080) is already in use.
+
+Stop the standalone project before switching back to the monolith or the infrastructure-only
+project: their infrastructure ports overlap. Include the cAdvisor profile so `down` also stops
+and removes cAdvisor if it was started:
+
+```bash
+docker compose -f deployments/docker-compose/docker-compose.infrastructure.yaml \
+  -f deployments/docker-compose/docker-compose.services.yaml --profile cadvisor down
+```
+
+Do not combine
+the service overlay with the monolith or Booking-only overlay. The standalone project initializes
+its own PostgreSQL volume on first use, uses the hosts' own databases and enables one background
+processor per module. Keep one replica per host while processing is enabled. Its Identity volume
+persists the development signing key and Data Protection keys across restarts; this is not a live
+monolith key or data migration. This topology is for local development only.
+
+#### Kubernetes (kind or minikube)
+
+The [Booking Helm chart](deployments/helm/README.md) deploys the gateway, standalone Identity,
+Flight, Passenger, and Booking into one namespace. Follow the local guide to build the images,
+provision Secrets, install an Ingress controller, and smoke-test a booking through the gateway.
+It does not deploy or replace the monolith.
 
 > ### Build
 To `build` all modules, run this command in the `root` of the project:
@@ -233,6 +317,7 @@ To `run` all modules, run this command in the root of the `Api` folder:
 ```bash
 dotnet run
 ```
+The Api uses RabbitMQ by default (`RabbitMqOptions` in `appsettings.json`, `localhost:5672`), so start the infrastructure first (`docker compose -f ./deployments/docker-compose/docker-compose.infrastructure.yaml up -d`), or set `MassTransitOptions__Transport=InMemory` to run without a broker.
 
 > ### Test
 
@@ -243,9 +328,16 @@ dotnet test
 
 > ### Documentation Apis
 
-For checking `API documentation`, navigate to `/swagger` for `Swagger OpenAPI` or `/scalar/v1` for `Scalar OpenAPI` to visit list of endpoints.
+The split Aspire gateway does not serve API documentation. In Development, open
+`/swagger` or `/scalar/v1` on the Passenger host's HTTP URL shown in the Aspire
+dashboard. The Identity, Flight, and Booking hosts do not expose these pages.
+In monolith mode, open those paths on the monolith API's own URL (for Aspire,
+`https://localhost:3000`).
 
-As part of API testing, I created the [booking.rest](./booking.rest) file which can be run with the [REST Client](https://github.com/Huachao/vscode-restclient) `VSCode plugin`.
+Use [booking.rest](./booking.rest) with the VS Code [REST Client](https://github.com/Huachao/vscode-restclient)
+extension to send requests through the gateway at `http://localhost:5100`.
+If running the monolith API directly without the gateway, set the file's base URL
+to the API's HTTPS URL instead.
 
 # Support
 

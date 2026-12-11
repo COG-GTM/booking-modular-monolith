@@ -14,12 +14,14 @@ services:
   rabbitmq:
     image: rabbitmq:management
     container_name: rabbitmq
+    # Fixed node name so the persisted queues in rabbitmq-data survive container re-creation.
+    hostname: rabbitmq
     restart: unless-stopped
     ports:
       - "5672:5672"
       - "15672:15672"
-      # volumes:
-      #   - rabbitmq:/var/lib/rabbitmq
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
     networks:
       - infrastructure
 
@@ -27,7 +29,7 @@ services:
   #  postgres
   #######################################################
   postgres:
-    image: postgres:latest
+    image: postgres:16
     container_name: postgres
     restart: unless-stopped
     ports:
@@ -43,6 +45,7 @@ services:
       - "max_prepared_transactions=10"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./../configs/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     networks:
       - infrastructure
 
@@ -79,6 +82,8 @@ services:
     #   - MONGO_INITDB_ROOT_PASSWORD=secret
     ports:
       - 27017:27017
+    volumes:
+      - mongo-data:/data/db
     networks:
       - infrastructure
 
@@ -246,7 +251,7 @@ services:
   # # https://github.com/grafana/tempo/tree/main/example/docker-compose
   # #######################################################     
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.7.2
     container_name: tempo
     restart: unless-stopped
     command: [ "-config.file=/etc/tempo.yaml" ]
@@ -339,7 +344,7 @@ services:
     container_name: cadvisor
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "${CADVISOR_HOST_PORT:-8080}:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -358,4 +363,7 @@ networks:
     driver: bridge
     
 volumes:
+  rabbitmq-data:
   postgres-data:
+  mongo-data:
+  elastic-data:

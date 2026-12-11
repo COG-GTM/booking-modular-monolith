@@ -1,6 +1,5 @@
 using BuildingBlocks.Constants;
 using BuildingBlocks.Web;
-using Duende.IdentityServer.EntityFramework.Entities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -19,6 +18,8 @@ namespace BuildingBlocks.Jwt
             {
                 options.Authority = jwtOptions.Authority;
                 options.Audience = jwtOptions.Audience;
+                // Lets a host fetch discovery/JWKS from an internal address while validating the public issuer.
+                options.MetadataAddress = jwtOptions.MetadataAddress;
                 options.RequireHttpsMetadata = false;
 
                 options.TokenValidationParameters = new TokenValidationParameters
@@ -44,7 +45,7 @@ namespace BuildingBlocks.Jwt
                 options =>
                 {
                     options.AddPolicy(
-                        nameof(ApiScope),
+                        IdentityConstant.ApiScopePolicy,
                         policy =>
                         {
                             policy.AuthenticationSchemes.Add(JwtBearerDefaults.AuthenticationScheme);

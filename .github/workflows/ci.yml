@@ -14,18 +14,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  helm-chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@b9e51907a09c216f16ebe8536097933489208112 # v4.3.0
+        with:
+          version: v3.18.6
+
+      - name: Set up kubeconform
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/kubeconform.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz \
+            --output "$archive"
+          echo "c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" kubeconform
+
+      - name: Lint and validate local and external HPA configurations
+        shell: bash
+        run: |
+          chart=deployments/helm/booking
+          kubeconform="$RUNNER_TEMP/kubeconform"
+          helm lint "$chart"
+          helm template booking "$chart" --namespace booking-services \
+            | "$kubeconform" -strict -summary -kubernetes-version 1.33.1
+          helm template booking "$chart" --namespace booking-services \
+            --set local.enabled=false --set identity.signingKeySecret=external-signing \
+            --set services.booking-host.backgroundProcessingEnabled=false \
+            --set services.booking-host.autoscaling.enabled=true \
+            --set services.booking-host.resources.requests.memory=256Mi \
+            --set services.booking-host.resources.limits.memory=768Mi \
+            | "$kubeconform" -strict -summary -kubernetes-version 1.33.1
+          if error=$(helm template booking "$chart" --set services.booking-host.resources.requests.cpu=2 2>&1); then
+            echo 'Expected a CPU request override without a matching limit to fail'
+            exit 1
+          fi
+          grep -F 'requests.cpu requires a matching resources.limits.cpu override' <<< "$error"
+
+  cross-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
+
+      - name: Check wire contract compatibility
+        run: dotnet test src/Contracts/Contract.Test/Contract.Test.csproj -c Release
+
+      - name: Exercise booking across standalone services
+        run: bash scripts/run-cross-service-e2e.sh
+
   ci:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up the pinned contracts SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: src/Contracts/Booking.Contracts.Messages/global.json
+
+      - name: Verify contracts package against source
+        run: bash scripts/verify-contracts-package.sh
+
       - name: Build and Test Flight Microservice
         uses: ./.github/actions/build-test
         if: success()
         id: build-test-flight-step
         with:
-          project-path: 'src/Modules/Flight/src/'
+          project-path: 'src/Modules/Flight/Host/'
           tests-path: 'src/Modules/Flight/tests/'
           # wildcard search for files with the ".cobertura.xml" extension in all subdirectories of the current directory
           # https://www.jamescroft.co.uk/combining-multiple-code-coverage-results-in-azure-devops/
@@ -40,8 +105,8 @@ jobs:
         if: success()
         id: build-test-identity-step
         with:
-          project-path: 'src/Modules/Identity/src/'
-          tests-path: 'src/Modules/Identity/tests/'
+          project-path: 'src/Modules/Identity/Host/'
+          tests-path: 'src/Modules/Identity/tests/Integration.Test/'
           # wildcard search for files with the ".cobertura.xml" extension in all subdirectories of the current directory
           # https://www.jamescroft.co.uk/combining-multiple-code-coverage-results-in-azure-devops/
           # https://stackoverflow.com/questions/53255065/dotnet-unit-test-with-coverlet-how-to-get-coverage-for-entire-solution-and-not
@@ -49,6 +114,9 @@ jobs:
           reports-output-path: ${{ github.workspace }}/output/test-results
           service-name: 'Identity'
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Test Identity Host
+        run: dotnet test src/Modules/Identity/tests/Identity.Host.Test/Identity.Host.Test.csproj -c Release --no-restore
 
       - name: Build and Test Passenger Microservice
         uses: ./.github/actions/build-test
@@ -80,8 +148,26 @@ jobs:
           service-name: 'Booking'
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build and Test Gateway
+        uses: ./.github/actions/build-test
+        if: success()
+        id: build-test-gateway-step
+        with:
+          project-path: 'src/Gateway/src/'
+          tests-path: 'src/Gateway/tests/'
+          reports-path: ${{ github.workspace }}/**/*.cobertura.xml
+          reports-output-path: ${{ github.workspace }}/output/test-results
+          service-name: 'Gateway'
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  release-drafter:
+    if: ${{ github.ref == 'refs/heads/main' && success() }}
+    needs: [ci, cross-service]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Update Release Drafter
-        if: ${{ github.ref == 'refs/heads/main' && success() }}
         id: last_release
         uses: release-drafter/release-drafter@v5
         env:

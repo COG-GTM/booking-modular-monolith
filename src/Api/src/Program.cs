@@ -1,5 +1,8 @@
 using Api.Extensions;
+using Booking;
 using Booking.Extensions.Infrastructure;
+using BuildingBlocks.Core;
+using BuildingBlocks.PersistMessageProcessor;
 using BuildingBlocks.Web;
 using Flight.Extensions.Infrastructure;
 using Identity.Extensions.Infrastructure;
@@ -9,10 +12,24 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddSharedInfrastructure();
 
-builder.AddFlightModules();
-builder.AddIdentityModules();
-builder.AddPassengerModules();
-builder.AddBookingModules();
+var flightEnabled = builder.Configuration.IsModuleEnabled("Flight");
+var identityEnabled = builder.Configuration.IsModuleEnabled("Identity");
+var passengerEnabled = builder.Configuration.IsModuleEnabled("Passenger");
+var bookingEnabled = builder.Configuration.IsModuleEnabled("Booking");
+
+if (flightEnabled)
+    builder.AddFlightModules();
+if (identityEnabled)
+    builder.AddIdentityModules();
+if (passengerEnabled)
+    builder.AddPassengerModules();
+if (bookingEnabled)
+{
+    builder.AddPersistMessageProcessor<BookingRoot>(nameof(Booking));
+    builder.AddBookingModules();
+}
+builder.Services.AddScoped<IEventDelivery, MonolithEventDelivery>();
+builder.Services.AddHttpEventDispatching();
 
 var app = builder.Build();
 
@@ -20,12 +37,17 @@ var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.UseFlightModules();
-app.UseIdentityModules();
-app.UsePassengerModules();
-app.UseBookingModules();
+if (flightEnabled)
+    app.UseFlightModules();
+if (identityEnabled)
+    app.UseIdentityModules();
+if (passengerEnabled)
+    app.UsePassengerModules();
+if (bookingEnabled)
+    app.UseBookingModules(includeHostReadiness: true);
+app.MapGrpcHealthChecksService();
 
-app.UserSharedInfrastructure();
+app.UserSharedInfrastructure(mapReadiness: !bookingEnabled);
 app.MapMinimalEndpoints();
 
 app.Run();

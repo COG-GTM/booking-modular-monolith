@@ -1,0 +1,119 @@
+{{- if .Values.local.enabled }}
+{{- $dependencies := dict
+  "postgres" (dict "port" 5432 "mount" "/var/lib/postgresql/data" "probe" (dict "exec" (dict "command" (list "sh" "-ec" "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\""))))
+  "mongo" (dict "port" 27017 "mount" "/data/db" "probe" (dict "exec" (dict "command" (list "mongosh" "--quiet" "--eval" "if (!db.adminCommand('ping').ok) quit(1)"))))
+  "rabbitmq" (dict "port" 5672 "mount" "/var/lib/rabbitmq" "probe" (dict "exec" (dict "command" (list "rabbitmq-diagnostics" "-q" "check_port_connectivity"))))
+  "eventstore" (dict "port" 2113 "mount" "/var/lib/eventstore" "probe" (dict "httpGet" (dict "path" "/health/live" "port" "client")))
+-}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: {{ .Release.Namespace }}
+data:
+  init-services.sql: |
+    {{- .Files.Get "files/init-services.sql" | nindent 4 }}
+{{- range $name, $dependency := $dependencies }}
+{{- $settings := index $.Values.local $name }}
+{{- $selector := include "booking.selector" (dict "name" $name "release" $.Release.Name) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  type: ClusterIP
+  selector: {{- $selector | nindent 4 }}
+  ports:
+    - name: client
+      port: {{ $dependency.port }}
+      targetPort: client
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- $selector | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- $selector | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- if eq $name "eventstore" }}
+      securityContext:
+        fsGroup: 1000
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $settings.image | quote }}
+          ports:
+            - name: client
+              containerPort: {{ $dependency.port }}
+          {{- with $settings.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          {{- if eq $name "postgres" }}
+          args: ["postgres", "-c", "wal_level=logical", "-c", "max_prepared_transactions=10"]
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          {{- else if eq $name "eventstore" }}
+          env:
+            - name: EVENTSTORE_CLUSTER_SIZE
+              value: "1"
+            - name: EVENTSTORE_INSECURE
+              value: "true"
+            - name: EVENTSTORE_RUN_PROJECTIONS
+              value: All
+            - name: EVENTSTORE_START_STANDARD_PROJECTIONS
+              value: "true"
+            - name: EVENTSTORE_ENABLE_ATOM_PUB_OVER_HTTP
+              value: "true"
+          {{- end }}
+          startupProbe:
+            {{- toYaml $dependency.probe | nindent 12 }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            {{- toYaml $dependency.probe | nindent 12 }}
+            timeoutSeconds: 5
+          livenessProbe:
+            {{- toYaml $dependency.probe | nindent 12 }}
+            timeoutSeconds: 5
+            periodSeconds: 15
+          resources: {{- toYaml (default $.Values.resourceDefaults $settings.resources) | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $dependency.mount }}
+            {{- if eq $name "postgres" }}
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            {{- end }}
+      {{- if eq $name "postgres" }}
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- include "booking.storageClass" $.Values.local.storageClassName | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ $settings.storage }}
+{{- end }}
+{{- end }}
