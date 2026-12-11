@@ -116,4 +116,48 @@ public class ApiModuleDecommissionTests
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
     }
+
+    [Theory]
+    [InlineData("Identity", new[] { "identity-postgres" })]
+    [InlineData("Passenger", new[] { "passenger-postgres" })]
+    [InlineData("Booking", new[] { "booking-outbox", "booking-mongo" })]
+    public async Task disabling_a_module_removes_only_its_monolith_readiness_checks(
+        string disabledModule,
+        string[] removedChecks
+    )
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "test" });
+        builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["AppOptions:Name"] = "Booking-Modular-Monolith",
+                ["Jwt:Authority"] = "https://localhost:3000",
+                ["Jwt:Audience"] = "booking-modular-monolith",
+                ["MassTransitOptions:Transport"] = "InMemory",
+                ["ConnectionStrings:identity"] = "Host=127.0.0.1;Port=1;Database=identity;Username=identity",
+                ["ConnectionStrings:passenger"] = "Host=127.0.0.1;Port=1;Database=passenger;Username=passenger",
+                ["ConnectionStrings:booking-persist-message"] =
+                    "Host=127.0.0.1;Port=1;Database=booking;Username=booking",
+                ["ConnectionStrings:booking-mongo"] = "mongodb://127.0.0.1:1",
+                [$"Modules:{disabledModule}:Enabled"] = "false",
+            }
+        );
+
+        builder.AddSharedInfrastructure();
+        await using var app = builder.Build();
+
+        var registered = app
+            .Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>()
+            .Value.Registrations.Select(check => check.Name)
+            .ToHashSet();
+        string[] monolithReadinessChecks =
+        [
+            "identity-postgres",
+            "passenger-postgres",
+            "booking-outbox",
+            "booking-mongo",
+        ];
+        foreach (var check in monolithReadinessChecks)
+            Assert.Equal(!removedChecks.Contains(check), registered.Contains(check));
+    }
 }
