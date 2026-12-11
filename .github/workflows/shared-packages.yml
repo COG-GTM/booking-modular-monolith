@@ -93,20 +93,30 @@ jobs:
           source="https://nuget.pkg.github.com/${GITHUB_REPOSITORY_OWNER,,}/index.json"
           dotnet nuget add source "$source" --name github
           shopt -s nullglob
-          for package in dependencies/*.nupkg; do
-            version="${package#dependencies/Booking.Contracts.Messages.}"
-            version="${version%.nupkg}"
-            if output="$(dotnet package download "Booking.Contracts.Messages@$version" \
-              --prerelease --source "$source" --output "$RUNNER_TEMP/registry-dependencies" 2>&1)"; then
-              cmp "$package" "$RUNNER_TEMP/registry-dependencies/booking.contracts.messages/${version,,}/booking.contracts.messages.${version,,}.nupkg"
-              echo "Registry already contains the identical Booking.Contracts.Messages $version."
+          for package in dependencies/*.nupkg ./*.nupkg; do
+            metadata="$(python3 - "$package" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as package:
+              spec, = (name for name in package.namelist() if name.endswith(".nuspec") and "/" not in name)
+              metadata = ElementTree.fromstring(package.read(spec)).find("{*}metadata")
+              package_id = metadata.findtext("{*}id")
+              version = metadata.findtext("{*}version")
+              if not package_id or not version:
+                  sys.exit(f"Missing NuGet identity in {sys.argv[1]}")
+              print(package_id, version, sep="\t")
+          PY
+            )"
+            IFS=$'\t' read -r package_id version <<< "$metadata"
+            if output="$(dotnet package download "$package_id@$version" \
+              --prerelease --source "$source" --output "$RUNNER_TEMP/registry-check" 2>&1)"; then
+              echo "::warning::$package_id $version is already published; leaving the existing version unchanged."
             elif grep -Fxq 'error: Unable to find a valid package version' <<< "$output"; then
               dotnet nuget push "$package" --source github --api-key "$NUGET_API_KEY"
             else
               printf '%s\n' "$output" >&2
               exit 1
             fi
-          done
-          for package in ./*.nupkg; do
-            dotnet nuget push "$package" --source github --api-key "$NUGET_API_KEY"
           done
