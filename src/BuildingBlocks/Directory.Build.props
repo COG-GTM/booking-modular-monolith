@@ -4,5 +4,6 @@
     <VersionPrefix>1.0.0</VersionPrefix>
     <VersionSuffix>preview.1</VersionSuffix>
     <PackageId>$(MSBuildProjectName)</PackageId>
+    <RepositoryUrl>https://github.com/COG-GTM/booking-modular-monolith</RepositoryUrl>
   </PropertyGroup>
 </Project>
